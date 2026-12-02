@@ -88,6 +88,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.67.0" date="2026-12-02">
+      <description>
+        <p>0.67.0 "Fine Marks" — accents at your fingertips. A new Latin tab in the symbol panel offers accented letters, ligatures, transliteration marks and common symbols, and the Typst cheatsheet gains an "Accents &amp; Special Characters" section.</p>
+      </description>
+    </release>
     <release version="0.66.0" date="2026-11-28">
       <description>
         <p>0.66.0 "Plain Proof" — spelling, one click away. A new "spelling" button in the status bar, next to "search", opens the step-through spell check: change, skip or add each flagged word, one at a time.</p>

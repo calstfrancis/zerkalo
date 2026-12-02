@@ -1,9 +1,11 @@
-<!-- zerkalo-release: 0.66.0 -->
+<!-- zerkalo-release: 0.67.0 -->
 ### What's new
 
-Spelling, one click away.
+Accents at your fingertips.
 
-**A "spelling" button in the status bar.** It sits right after "search" and opens the step-through spell check, which shows each misspelled word in its sentence and lets you change it, skip it, or add it to the dictionary. It works the same as Shift+F7 and needs no underlines on screen.
+**A Latin tab in the symbol panel.** Next to Cyr, Greek and Heb, it holds accented vowels and consonants (grave, acute, circumflex, tilde, macron, caron, cedilla, ogonek and more), ligatures and special letters like æ, ø, ł and ß, transliteration marks, and everyday symbols such as §, ¶, † and «».
+
+**Accents in the Typst cheatsheet.** A new section shows how to type accented letters directly, by code point, with combining marks, and in math, along with dashes, non-breaking spaces and escapes.
 
 ---
 

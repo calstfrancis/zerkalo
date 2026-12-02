@@ -3,6 +3,13 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.67.0] "Fine Marks" — 2026-12-02 — Accents at your fingertips
+
+### Added
+
+- **A "Latin" tab in the symbol panel**, alongside Cyr, Greek and Heb. Accented vowels and consonants (grave, acute, circumflex, tilde, macron, breve, diaeresis, caron, cedilla, ogonek, ring, dot above and below), ligatures and special letters (æ œ ø ł ð þ ß), transliteration marks (ʾ ʿ), and common symbols (§ ¶ † ‡ © ° « » ¿ ¡ and more).
+- **"Accents & Special Characters" in the Typst cheatsheet.** How to type accented letters directly, by code point (`\u{e9}`), with combining marks, and in math (`accent(e, acute)`, `hat`, `tilde`, `caron`, …), plus dashes, non-breaking space and escapes.
+
 ## [0.66.0] "Plain Proof" — 2026-11-28 — Spelling, one click away
 
 ### Added
