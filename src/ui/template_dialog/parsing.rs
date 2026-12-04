@@ -868,7 +868,7 @@ pub(crate) fn update_template_block_headings(block: &str, new_style_key: &str) -
     for (i, &line) in lines.iter().enumerate() {
         let t = line.trim();
 
-        if !in_heading {
+        if !in_heading && heading_start.is_none() {
             let is_heading_comment = t.starts_with("//") && {
                 let lower = t.to_lowercase();
                 lower.contains("heading style")
@@ -894,9 +894,11 @@ pub(crate) fn update_template_block_headings(block: &str, new_style_key: &str) -
             }
             if bracket_depth == 0 {
                 let is_lang_block = t.starts_with("//") && t.contains("inline helper");
+                let is_helper_block =
+                    t.starts_with("// #scratch") || t.starts_with("// Verbatim helpers");
                 let is_template_end = t.starts_with(TEMPLATE_END);
                 let is_columns_extra = t == "#set page(columns: 2)";
-                if is_lang_block || is_template_end || is_columns_extra {
+                if is_lang_block || is_helper_block || is_template_end || is_columns_extra {
                     let mut end = i;
                     while end > 0 && lines[end - 1].trim().is_empty() {
                         end -= 1;

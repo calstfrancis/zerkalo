@@ -322,6 +322,48 @@ fn in_poem_body(before: &str) -> bool {
     groups == 2 && depth >= 1
 }
 
+/// Wraps `text` in `#scratch[…]`, or unwraps it when it already is one. Returns the
+/// replacement and the char range, within it, of the note text to leave selected.
+/// A note of several lines goes on lines of its own so a `- ` list inside it parses.
+pub fn toggle_scratch(text: &str) -> (String, usize, usize) {
+    let trimmed = text.trim();
+    if let Some(inner) = trimmed
+        .strip_prefix("#scratch[")
+        .and_then(|r| r.strip_suffix(']'))
+    {
+        let inner = inner.strip_prefix('\n').unwrap_or(inner);
+        let inner = inner.strip_suffix('\n').unwrap_or(inner);
+        return (inner.to_string(), 0, inner.chars().count());
+    }
+    let open = if text.contains('\n') {
+        "#scratch[\n"
+    } else {
+        "#scratch["
+    };
+    let close = if text.contains('\n') { "\n]" } else { "]" };
+    let start = open.chars().count();
+    (
+        format!("{open}{text}{close}"),
+        start,
+        start + text.chars().count(),
+    )
+}
+
+/// Where a document that has no `#scratch` definition yet should get one, as a char
+/// offset: the start of its `// ZERKALO-TEMPLATE-END` line, or the top of the file.
+/// `None` when it already defines it. Included files need their own copy, since a
+/// `#let` in the main file is not visible inside `#include`.
+pub fn scratch_definition_at(text: &str) -> Option<usize> {
+    if text.contains("#let scratch(") || text.contains("#let scratch =") {
+        return None;
+    }
+    let byte = text
+        .find("// ZERKALO-TEMPLATE-END")
+        .map(|p| text[..p].rfind('\n').map_or(0, |nl| nl + 1))
+        .unwrap_or(0);
+    Some(text[..byte].chars().count())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,6 +511,41 @@ mod tests {
         assert_eq!(
             verse_enter("#poem[Odd \\] title][\n  A"),
             VerseEnter::AppendBreak
+        );
+    }
+
+    #[test]
+    fn scratch_wraps_a_selection_and_unwraps_it_again() {
+        assert_eq!(
+            toggle_scratch("check this"),
+            ("#scratch[check this]".into(), 9, 19)
+        );
+        assert_eq!(
+            toggle_scratch("#scratch[check this]"),
+            ("check this".into(), 0, 10)
+        );
+        assert_eq!(toggle_scratch(""), ("#scratch[]".into(), 9, 9));
+    }
+
+    #[test]
+    fn a_scratch_note_of_several_lines_gets_lines_of_its_own() {
+        let (wrapped, s, e) = toggle_scratch("- one\n- two");
+        assert_eq!(wrapped, "#scratch[\n- one\n- two\n]");
+        assert_eq!(&wrapped[s..e], "- one\n- two");
+        assert_eq!(toggle_scratch(&wrapped).0, "- one\n- two");
+    }
+
+    #[test]
+    fn a_document_without_scratch_gets_the_definition_in_its_setup() {
+        let doc =
+            "// ZERKALO-TEMPLATE-BEGIN\n#set text(lang: \"ru\")\n// ZERKALO-TEMPLATE-END\n\nТекст";
+        let at = scratch_definition_at(doc).unwrap();
+        let byte: usize = doc.chars().take(at).map(char::len_utf8).sum();
+        assert!(doc[byte..].starts_with("// ZERKALO-TEMPLATE-END"));
+        assert_eq!(scratch_definition_at("= Chapter\n\nText"), Some(0));
+        assert_eq!(
+            scratch_definition_at("#let scratch(..notes) = none\n"),
+            None
         );
     }
 }

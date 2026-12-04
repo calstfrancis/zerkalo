@@ -479,6 +479,7 @@ impl EditorPane {
             h3_btn,
             pb_btn,
             hr_btn,
+            scratch_btn,
             line_numbers_btn,
             table_popover,
             selected_rows,
@@ -1027,6 +1028,15 @@ impl EditorPane {
             hr_btn.connect_clicked(move |_| {
                 if let Some((_v, buf)) = ep_hr.active_view_buffer() {
                     buf.insert_at_cursor("\n#line(length: 100%)\n");
+                }
+            });
+        }
+        {
+            let ep_sc = ep.clone();
+            scratch_btn.connect_clicked(move |_| {
+                if let Some((view, buf)) = ep_sc.active_view_buffer() {
+                    toggle_scratch_in(&buf);
+                    view.grab_focus();
                 }
             });
         }

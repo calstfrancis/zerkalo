@@ -16,6 +16,7 @@
       <li>Multi-file tabs with modified indicator and inline compile-error dots</li>
       <li>Syntax highlighting, find and replace that ignores accents and line breaks with marks beside the scrollbar and the preview following the current match, project-wide find in files, auto-pair brackets — selecting text and typing an opening bracket or quote wraps the selection instead of replacing it</li>
       <li>Ctrl+B / Ctrl+I bold and italic formatting with toggle-off support</li>
+      <li>Scratch notes — notes to yourself beside a paragraph or section, printed small, grey and bulleted between two thin rules; Ctrl+Shift+N or the format bar's pencil turns a selection into a note and back, and one line hides them all for a final copy</li>
       <li>Writing helpers — lists continue on Enter and nest with Tab, paste a web address over selected text to make a link, Alt+Up / Alt+Down move lines, Alt+Shift+Right / Left select more or less, and matching *, _, $ and quotes are highlighted</li>
       <li>Inline completion — type # for a dim suggestion after the cursor previewing what will be inserted, with its signature and keys in the status bar; Tab accepts, and a compact ranked list joins in once the prefix narrows things down. Backed by bundled tinymist where available</li>
       <li>Citation and CV autocomplete — type @ or ! for the same inline suggestion over BibTeX keys and Skrizhal CV entries</li>
@@ -88,6 +89,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.68.0" date="2026-12-04">
+      <description>
+        <p>0.68.0 "Grey Pencil" — notes to yourself, on the page. Every document can hold scratch notes: reminders about a paragraph or section, set small, grey and bulleted between two thin rules. Select text and press Ctrl+Shift+N, or use the new pencil button on the format bar, to turn it into a note and back; older documents get the definition added automatically, and one line hides every note for a final copy. The Typst cheatsheet explains when and how to use them. Also fixes changing the citation style of a Verbatim document, which used to remove its verbatim helpers and stop it compiling.</p>
+      </description>
+    </release>
     <release version="0.67.0" date="2026-12-02">
       <description>
         <p>0.67.0 "Fine Marks" — accents at your fingertips. A new Latin tab in the symbol panel offers accented letters, ligatures, transliteration marks and common symbols, and the Typst cheatsheet gains an "Accents &amp; Special Characters" section.</p>

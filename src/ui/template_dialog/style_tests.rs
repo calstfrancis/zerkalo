@@ -133,3 +133,83 @@ fn a_generated_chicago_paper_leaves_out_its_title_page() {
     assert_eq!(p.title, 1, "{p:?}");
     assert_eq!(p.bibliography, 1, "{p:?}");
 }
+
+#[test]
+fn every_kind_of_new_document_can_take_scratch_notes() {
+    for kind in [
+        BodyKind::Academic,
+        BodyKind::Book,
+        BodyKind::Letter,
+        BodyKind::Poetry,
+        BodyKind::Verbatim,
+        BodyKind::Cv,
+    ] {
+        let mut s = settings_for("chicago-notes");
+        s.body_kind = kind;
+        let doc = generate_typst_template(&s);
+        let helper = doc.find("#let scratch(").expect("scratch helper missing");
+        assert!(
+            helper < doc.find(TEMPLATE_END).unwrap(),
+            "helper must sit in the template block"
+        );
+    }
+}
+
+#[test]
+fn scratch_notes_compile_in_every_style() {
+    for (_, key) in CITATION_STYLES {
+        let mut s = settings_for(key);
+        s.include_bibliography = false;
+        let doc = generate_typst_template(&s).replacen(
+            "Start writing here...",
+            "Start writing here...\n\n#scratch[One loose thought]\n\n#scratch[First][Second]\n\n#scratch[\n  - Listed\n  - Already\n]\n",
+            1,
+        );
+        assert!(
+            doc.contains("#scratch[First]"),
+            "{key}: body placeholder moved"
+        );
+        let dir =
+            std::env::temp_dir().join(format!("zerkalo_scratch_{}_{key}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("main.typ");
+        std::fs::write(&path, &doc).unwrap();
+        let result = crate::compiler::compile_to_pdf_bytes(
+            &path,
+            &Default::default(),
+            &Default::default(),
+            None,
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(result.is_ok(), "{key}: {:?}", result.err());
+    }
+}
+
+#[test]
+fn switching_style_leaves_the_scratch_helper_alone() {
+    let doc = generate_typst_template(&settings_for("chicago-notes"));
+    let switched = replace_heading_styles_in_template(&doc, "apa");
+    assert!(switched.contains(SCRATCH_HELPER.trim_end()));
+}
+
+#[test]
+fn switching_style_keeps_the_verbatim_helpers() {
+    let mut s = settings_for("chicago-notes");
+    s.body_kind = BodyKind::Verbatim;
+    let doc = generate_typst_template(&s);
+    let switched = replace_heading_styles_in_template(&doc, "apa");
+    assert!(switched.contains("#let verbatim-box("));
+    assert!(switched.contains("#let scratch("));
+    let dir = std::env::temp_dir().join(format!("zerkalo_verbatim_switch_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("main.typ");
+    std::fs::write(&path, &switched).unwrap();
+    let result = crate::compiler::compile_to_pdf_bytes(
+        &path,
+        &Default::default(),
+        &Default::default(),
+        None,
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(result.is_ok(), "{:?}", result.err());
+}

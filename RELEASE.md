@@ -1,11 +1,13 @@
-<!-- zerkalo-release: 0.67.0 -->
+<!-- zerkalo-release: 0.68.0 -->
 ### What's new
 
-Accents at your fingertips.
+Notes to yourself, on the page.
 
-**A Latin tab in the symbol panel.** Next to Cyr, Greek and Heb, it holds accented vowels and consonants (grave, acute, circumflex, tilde, macron, caron, cedilla, ogonek and more), ligatures and special letters like æ, ø, ł and ß, transliteration marks, and everyday symbols such as §, ¶, † and «».
+**Scratch notes.** A place to think on the page without touching your writing: what a paragraph still needs, a source to track down, a question for your supervisor. Write `#scratch[…]` beside the paragraph or section it's about, and it prints small, grey and bulleted between two thin rules, so you see it as you read your draft back but never mistake it for the text. Give it several brackets for several bullets, or write a list inside one.
 
-**Accents in the Typst cheatsheet.** A new section shows how to type accented letters directly, by code point, with combining marks, and in math, along with dashes, non-breaking spaces and escapes.
+**One key to make a note.** Select some text and press Ctrl+Shift+N, or click the new pencil button on the format bar, and it becomes a scratch note; do it again to turn it back into text. Older documents get the definition added for you the first time. When the work is ready to hand in, one line in the document's setup (`#let scratch(..notes) = none`) leaves every note out of the PDF while keeping them in your file. The Typst cheatsheet has a new section on when and how to use them.
+
+**Verbatim documents survive a style change.** Changing the citation style of a Verbatim document used to remove the helpers that lay out the numbered script, so the document stopped compiling. They now stay where they are.
 
 ---
 

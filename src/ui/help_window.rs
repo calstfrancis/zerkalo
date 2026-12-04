@@ -38,6 +38,9 @@ fn overview_blocks() -> Vec<Block<'static>> {
         Block::Gap,
         Block::Body("Once a template's settings are how you want them, press the save button beside \"Your templates\" in that dialog to keep them under a name. Saved templates sit under the built-in presets and start a document exactly the way the last one started — the title, date, abstract and keywords are left out, since those belong to a single document rather than to a template."),
         Block::Gap,
+        Block::H2("Notes to yourself"),
+        Block::Body("Every new document can hold scratch notes: reminders about a paragraph or section that show on the page, small, grey and bulleted between two thin rules, so you see them as you read your draft back but never confuse them with the text. Select some text and press Ctrl+Shift+N (or the pencil on the format bar) to turn it into a note, and again to turn it back. Typing #scr offers one in the completion list too. A document made before scratch notes existed gets the definition added to its setup the first time you use the shortcut or the pencil. Before handing the work in, add #let scratch(..notes) = none below the template block and every note disappears from the PDF while staying in your file. The Cheatsheet tab has the details."),
+        Block::Gap,
         Block::H2("Verbatim documents"),
         Block::Body("New from template → Clinical Verbatim starts a pastoral or clinical verbatim: a conversation written up as a numbered script, followed by context and reflection sections. Each line has a speaker label, the words said, and two optional margin notes: Felt (what you noticed then) and Note (analysis you added afterwards). There is no limit on speakers."),
         Block::Gap,
@@ -199,7 +202,7 @@ fn cv_cheatsheet_blocks() -> Vec<Block<'static>> {
         Block::Code("- Bullet item\n+ Numbered item\n/ Term: Definition"),
         Block::Gap,
         Block::H2("Spacing & Layout"),
-        Block::Code("#v(0.5em)          Vertical gap\n#h(0.5em)          Horizontal gap\n#pagebreak()       Force new page\n#colbreak()        Column break (two-column CVs)"),
+        Block::Code("#v(0.5em)          Vertical gap\n#h(0.5em)          Horizontal gap\n#pagebreak()       Force new page\n#colbreak()        Column break (two-column CVs)\n#scratch[Note]     Grey note to yourself (Ctrl+Shift+N);\n                   #let scratch(..notes) = none hides them all"),
     ]
 }
 
@@ -234,8 +237,13 @@ fn cheatsheet_blocks() -> Vec<Block<'static>> {
         Block::H2("Footnotes"),
         Block::Code("Word.#footnote[Footnote text here.]\n\n// Remove indent on footnote entries:\n#set footnote.entry(indent: 0em)"),
         Block::Gap,
+        Block::H2("Scratch Notes (notes to yourself)"),
+        Block::Body("A place to think on the page without touching the text: what a paragraph still needs, a source to find, a question for your supervisor, an idea to try later. Notes print small, grey and bulleted between two thin rules, so they can never be mistaken for the writing itself, and they sit right beside the paragraph or section they are about."),
+        Block::Code("#scratch[Tighten this, it repeats the opening]\n\n#scratch[Find the 1998 source][Ask about the dates]\n                       One bullet per bracket\n\n#scratch[\n  - Move to section 3?\n  - Check the quotation\n]                      Or write a list inside one\n\nSelect text, then Ctrl+Shift+N    Turn it into a note\nCtrl+Shift+N on a note            Turn it back into text\nCtrl+Shift+N, nothing selected    Start an empty note\n(the pencil on the format bar does the same, and\nadds the definition to an older document first)\n\n// Leave every note out of a final copy (below the\n// ZERKALO-TEMPLATE-END line):\n#let scratch(..notes) = none"),
+        Block::Body("Not the same as a // comment, which never shows in the preview, or a footnote, which is for your reader. Use a scratch note when you want to see the reminder on the page as you read your draft back."),
+        Block::Gap,
         Block::H2("Special Elements"),
-        Block::Code("#outline()             Table of contents\n#outline(target: figure.where(kind: table))\n                       List of tables\n#pagebreak()           Page break\n#colbreak()            Column break\n#h(1em)                Horizontal space\n#v(1em)                Vertical space\n#line(length: 100%)    Horizontal rule (― on the format bar)"),
+        Block::Code("#outline()             Table of contents\n#outline(target: figure.where(kind: table))\n                       List of tables\n#pagebreak()           Page break\n#colbreak()            Column break\n#h(1em)                Horizontal space\n#v(1em)                Vertical space\n#line(length: 100%)    Horizontal rule (― on the format bar)\n#scratch[Note]         Note to yourself (see Scratch Notes above)"),
         Block::Gap,
         Block::H2("Links"),
         Block::Code("#link(\"https://example.com\")[Link text]\n#link(\"https://example.com\")  (URL as anchor text)"),
@@ -280,7 +288,7 @@ fn shortcuts_blocks() -> Vec<Block<'static>> {
         Block::Gap,
         Block::H2("Editing"),
         Block::CodeOwned(format!(
-            "{save:<20}Save current file\n{find:<20}Find; press again for the next match\n{replace:<20}Find & replace\nShift+Enter         Previous match (in the find box)\nCtrl+Shift+F        Find in all the project's files\n{next_tab:<20}Next tab\n{prev_tab:<20}Previous tab\nCtrl+Left/Right     Word jump (Typst-aware: treats #keyword and @cite as units)\nCtrl+Shift+Up/Down  Jump to previous / next heading in the document\nF8 / Shift+F8       Go to the next / previous problem\nF7                  Check spelling now (every word, including the one you're typing)\nShift+F7            Spell check: go through each misspelled word and decide\nCtrl+D              Duplicate line or selection\nCtrl+/              Toggle line comment\nAlt+Up / Alt+Down   Move the line (or selected lines) up / down\nAlt+Shift+Right     Select more: word, brackets, line, paragraph, section, document\nAlt+Shift+Left      Select less again\nCtrl+Enter          Insert page break\nEnter in a list     Starts the next item (Enter on an empty item ends the list)\nTab / Shift+Tab     Nest / un-nest a list item\nEnter in a #poem    Adds the line's trailing \\ (Enter on the empty line takes it off)\n{palette}, \"poem\"      Insert a poem or a verse quotation\nCtrl+V on a selection  A copied web address becomes a link on the selected text\nMiddle-click tab    Close tab\nRight-click tab     Duplicate, close others, delete"
+            "{save:<20}Save current file\n{find:<20}Find; press again for the next match\n{replace:<20}Find & replace\nShift+Enter         Previous match (in the find box)\nCtrl+Shift+F        Find in all the project's files\n{next_tab:<20}Next tab\n{prev_tab:<20}Previous tab\nCtrl+Left/Right     Word jump (Typst-aware: treats #keyword and @cite as units)\nCtrl+Shift+Up/Down  Jump to previous / next heading in the document\nF8 / Shift+F8       Go to the next / previous problem\nF7                  Check spelling now (every word, including the one you're typing)\nShift+F7            Spell check: go through each misspelled word and decide\nCtrl+D              Duplicate line or selection\nCtrl+/              Toggle line comment\nCtrl+Shift+N        Put the selection in a #scratch note (again to take it out)\nAlt+Up / Alt+Down   Move the line (or selected lines) up / down\nAlt+Shift+Right     Select more: word, brackets, line, paragraph, section, document\nAlt+Shift+Left      Select less again\nCtrl+Enter          Insert page break\nEnter in a list     Starts the next item (Enter on an empty item ends the list)\nTab / Shift+Tab     Nest / un-nest a list item\nEnter in a #poem    Adds the line's trailing \\ (Enter on the empty line takes it off)\n{palette}, \"poem\"      Insert a poem or a verse quotation\nCtrl+V on a selection  A copied web address becomes a link on the selected text\nMiddle-click tab    Close tab\nRight-click tab     Duplicate, close others, delete"
         )),
         Block::Gap,
         Block::H2("The preview"),

@@ -10,6 +10,7 @@ pub(super) struct FormatBar {
     pub(super) h3_btn: Button,
     pub(super) pb_btn: Button,
     pub(super) hr_btn: Button,
+    pub(super) scratch_btn: Button,
     pub(super) line_numbers_btn: ToggleButton,
     pub(super) table_popover: Popover,
     pub(super) selected_rows: Rc<std::cell::Cell<i32>>,
@@ -102,6 +103,14 @@ pub(super) fn build_format_bar() -> FormatBar {
     hr_btn.set_tooltip_text(Some("Insert horizontal rule  (#line(length: 100%))"));
     hr_btn.update_property(&[gtk4::accessible::Property::Label("Insert horizontal rule")]);
     format_bar.append(&hr_btn);
+
+    let scratch_btn = Button::from_icon_name("document-edit-symbolic");
+    scratch_btn.add_css_class("flat");
+    scratch_btn.set_tooltip_text(Some(
+        "Scratch note — grey, bulleted working notes set off by rules; wraps the selection in #scratch[…]  (Ctrl+Shift+N)",
+    ));
+    scratch_btn.update_property(&[gtk4::accessible::Property::Label("Scratch note")]);
+    format_bar.append(&scratch_btn);
 
     let fb_sep3 = Separator::new(Orientation::Vertical);
     fb_sep3.set_margin_top(6);
@@ -543,7 +552,11 @@ pub(super) fn build_format_bar() -> FormatBar {
         },
         OverflowGroup {
             lead_separator: Some(fb_sep2.clone().upcast()),
-            controls: vec![pb_btn.clone().upcast(), hr_btn.clone().upcast()],
+            controls: vec![
+                pb_btn.clone().upcast(),
+                hr_btn.clone().upcast(),
+                scratch_btn.clone().upcast(),
+            ],
             zone_b: false,
         },
         OverflowGroup {
@@ -568,7 +581,7 @@ pub(super) fn build_format_bar() -> FormatBar {
     let zone_a_anchor_stack: Rc<RefCell<Vec<gtk4::Widget>>> = Rc::new(RefCell::new(vec![
         italic_btn.clone().upcast(),
         h3_btn.clone().upcast(),
-        hr_btn.clone().upcast(),
+        scratch_btn.clone().upcast(),
         line_numbers_btn.clone().upcast(),
         table_btn.clone().upcast(),
         figure_btn.clone().upcast(),
@@ -692,6 +705,7 @@ pub(super) fn build_format_bar() -> FormatBar {
         h3_btn,
         pb_btn,
         hr_btn,
+        scratch_btn,
         line_numbers_btn,
         table_popover,
         selected_rows,
@@ -713,4 +727,50 @@ pub(super) fn build_format_bar() -> FormatBar {
         size_bar_label,
         format_bar_container,
     }
+}
+
+/// Puts the selection in a `#scratch[…]` note, takes it back out of one, or with
+/// nothing selected opens an empty note at the cursor. Shared by the format-bar
+/// button and Ctrl+Shift+N. A document made before `#scratch` existed gets the
+/// definition added to its setup first, in the same undo step.
+pub(super) fn toggle_scratch_in(buf: &Buffer) {
+    let (mut start_off, mut end_off) = match buf.selection_bounds() {
+        Some((s, e)) => (s.offset(), e.offset()),
+        None => (buf.cursor_position(), buf.cursor_position()),
+    };
+    let text = buf
+        .text(
+            &buf.iter_at_offset(start_off),
+            &buf.iter_at_offset(end_off),
+            false,
+        )
+        .to_string();
+    let (replacement, sel_s, sel_e) = crate::ui::text_ops::toggle_scratch(&text);
+    buf.begin_user_action();
+    if !text.trim().starts_with("#scratch[") {
+        let whole = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+        if let Some(at) = crate::ui::text_ops::scratch_definition_at(&whole) {
+            let definition = format!(
+                "{}\n",
+                crate::ui::template_dialog::SCRATCH_HELPER.trim_end()
+            );
+            let mut ins = buf.iter_at_offset(at as i32);
+            buf.insert(&mut ins, &definition);
+            if at as i32 <= start_off {
+                let shift = definition.chars().count() as i32;
+                start_off += shift;
+                end_off += shift;
+            }
+        }
+    }
+    let mut s = buf.iter_at_offset(start_off);
+    let mut e = buf.iter_at_offset(end_off);
+    buf.delete(&mut s, &mut e);
+    let mut ins = buf.iter_at_offset(start_off);
+    buf.insert(&mut ins, &replacement);
+    buf.select_range(
+        &buf.iter_at_offset(start_off + sel_s as i32),
+        &buf.iter_at_offset(start_off + sel_e as i32),
+    );
+    buf.end_user_action();
 }

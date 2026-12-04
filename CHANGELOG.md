@@ -3,6 +3,16 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.68.0] "Grey Pencil" — 2026-12-04 — Notes to yourself, on the page
+
+### Added
+
+- **Scratch notes.** Every new document defines `#scratch[…]`: notes to yourself about a paragraph or section, set small, grey and bulleted between two thin rules so they never read as part of the text. `#scratch[One thought][Another]` gives one bullet per bracket, or write a `- ` list inside a single one. Select text and press **Ctrl+Shift+N**, or click the new pencil button on the format bar, to turn it into a note; do it again to turn it back. With nothing selected it opens an empty note at the cursor. In a document made before this release, the first use adds the `#scratch` definition to the document's setup for you (one undo takes it all back). `#scr` in the completion list inserts a note too, and the Cheatsheet has a new "Scratch Notes" section on when and how to use them. To leave every note out of a final copy, add `#let scratch(..notes) = none` below the template block.
+
+### Fixed
+
+- **Changing the style of a Verbatim document no longer breaks it.** Switching citation style rewrote the heading rules and took the verbatim helpers (`#say`, `#stage`, `#beat`, the numbered script layout) out with them, so the document stopped compiling. They now stay put, and so does the new `#scratch` definition.
+
 ## [0.67.0] "Fine Marks" — 2026-12-02 — Accents at your fingertips
 
 ### Added
