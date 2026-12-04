@@ -127,8 +127,13 @@ jobs:
       # after the first successful install: once the cache is warm, the `flatpak install`
       # below finds everything already present and never touches the network. Keyed on the
       # runtime/extension versions so a bump invalidates it automatically.
-      - name: Cache flatpak user installation
-        uses: actions/cache@v4
+      #
+      # Restore only. A run started by a tag can restore caches saved on that same tag or on
+      # main, nothing else, so a cache this job saved under one release's tag was invisible
+      # to the next release and every release downloaded the runtime again (23 minutes for
+      # 0.68.0). warm-flatpak-cache.yml saves it on main instead, where every tag finds it.
+      - name: Restore flatpak user installation
+        uses: actions/cache/restore@v4
         with:
           path: ~/.local/share/flatpak
           key: flatpak-gnome${{ env.RUNTIME_VERSION }}-rust${{ env.RUST_EXTENSION_BRANCH }}-v1
