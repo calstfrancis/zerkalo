@@ -3,6 +3,12 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.71.0] "Yellow Flag" — 2026-12-05 — Citation needed
+
+### Added
+
+- **Citation needed.** Every new document defines `#rem[]`, which shows **CITATION NEEDED** in bold capitals on a yellow highlight, for a claim whose source you haven't found yet. A question-mark button on the format bar, after the scratch-note eye, and `Ctrl+Shift+C` type it at the cursor (after the selection, if there is one), with a space before it when it would otherwise run on from the word. A document made before it existed gets the definition added to its setup in the same undo step. Anything inside the brackets is a note to yourself that never prints, and it's left out of the word count. `#rem` is also in the completion list, the Help window and the Typst cheatsheet.
+
 ## [0.70.0] "Clean Leading" — 2026-12-05 — Line spacing and a clean read
 
 ### Added

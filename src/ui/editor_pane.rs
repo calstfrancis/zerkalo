@@ -484,6 +484,7 @@ impl EditorPane {
             hr_btn,
             scratch_btn,
             scratch_hide_btn,
+            rem_btn,
             line_numbers_btn,
             table_popover,
             selected_rows,
@@ -1095,6 +1096,15 @@ impl EditorPane {
             scratch_btn.connect_clicked(move |_| {
                 if let Some((view, buf)) = ep_sc.active_view_buffer() {
                     toggle_scratch_in(&buf);
+                    view.grab_focus();
+                }
+            });
+        }
+        {
+            let ep_rem = ep.clone();
+            rem_btn.connect_clicked(move |_| {
+                if let Some((view, buf)) = ep_rem.active_view_buffer() {
+                    insert_rem_in(&buf);
                     view.grab_focus();
                 }
             });
@@ -2850,7 +2860,7 @@ pub(super) fn strip_typst_markup_with(
             }
             let ident: String = chars[ident_start..i].iter().collect();
             // Scratch notes are notes to yourself, not part of the piece.
-            if ident == "scratch" {
+            if ident == "scratch" || ident == "rem" {
                 while i < n && matches!(chars[i], '[' | '(' | '{') {
                     i = skip_balanced_typst(&chars, i, n);
                 }
@@ -3076,6 +3086,10 @@ mod tests {
             4
         );
         assert_eq!(count_content_words("a #scratch[x][y z] b"), 2);
+        assert_eq!(
+            count_content_words("A claim #rem[] and #rem[Livy?] more."),
+            4
+        );
         assert_eq!(
             count_section_words("= H\nWords here #scratch[not these]\n", None),
             2

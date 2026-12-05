@@ -927,8 +927,9 @@ pub(crate) fn update_template_block_headings(block: &str, new_style_key: &str) -
             }
             if bracket_depth == 0 {
                 let is_lang_block = t.starts_with("//") && t.contains("inline helper");
-                let is_helper_block =
-                    t.starts_with("// #scratch") || t.starts_with("// Verbatim helpers");
+                let is_helper_block = t.starts_with("// #scratch")
+                    || t.starts_with("// #rem")
+                    || t.starts_with("// Verbatim helpers");
                 let is_template_end = t.starts_with(TEMPLATE_END);
                 let is_columns_extra = t == "#set page(columns: 2)";
                 if is_lang_block || is_helper_block || is_template_end || is_columns_extra {

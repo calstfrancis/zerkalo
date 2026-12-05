@@ -20,6 +20,7 @@
       <li>Scratch notes — notes to yourself beside a paragraph or section, printed small, grey and bulleted between two thin rules; Ctrl+Shift+N or the format bar's pencil turns a selection into a note and back, and one line hides them all for a final copy; they are left out of the word count, and the eye beside the pencil hides them in the preview</li>
       <li>Writing helpers — lists continue on Enter and nest with Tab, paste a web address over selected text to make a link, Alt+Up / Alt+Down move lines, Alt+Shift+Right / Left select more or less, and matching *, _, $ and quotes are highlighted</li>
       <li>Inline completion — type # for a dim suggestion after the cursor previewing what will be inserted, with its signature and keys in the status bar; Tab accepts, and a compact ranked list joins in once the prefix narrows things down. Backed by bundled tinymist where available</li>
+      <li>Citation needed — #rem[] marks a claim that still needs a source with CITATION NEEDED in bold on yellow; the format bar's question mark or Ctrl+Shift+C types it, and older documents get the definition added automatically</li>
       <li>Citation and CV autocomplete — type @ or ! for the same inline suggestion over BibTeX keys and Skrizhal CV entries, even right after a word (claim@smith2020)</li>
       <li>Spell check of your writing only (not the template or Typst code) with suggestions, Ignore All, and language selector; typewriter scrolling option</li>
       <li>Print through the Fond print window — a preview of every sheet, printer, copies, two-sided, black and white, one/two/four pages a sheet or a booklet, Save as PDF; text stays vector</li>
@@ -91,6 +92,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.71.0" date="2026-12-05">
+      <description>
+        <p>0.71.0 "Yellow Flag" — citation needed. Every new document can mark a claim that still needs a source: #rem[] shows CITATION NEEDED in bold capitals on a yellow highlight. A new question-mark button on the format bar, or Ctrl+Shift+C, puts one at the cursor, and older documents get the definition added the first time. Anything inside the brackets is a note to yourself that never prints, and markers are left out of the word count.</p>
+      </description>
+    </release>
     <release version="0.70.0" date="2026-12-05">
       <description>
         <p>0.70.0 "Clean Leading" — line spacing and a clean read. A new spacing button on the format bar, beside font and size, sets Single, 1.5 Lines or Double for the whole document, or for just the selected paragraphs. An eye button beside the scratch-note pencil hides every scratch note in the preview so you can read the draft through, while the document keeps them. The size button also no longer shows a stray bracket.</p>

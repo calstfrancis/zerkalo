@@ -515,6 +515,26 @@ impl EditorPane {
             view.add_controller(sc_ctrl);
         }
 
+        // ── Citation needed (Ctrl+Shift+C) ──────────────────────────────────
+        {
+            let buf_rem = buffer.clone();
+            let rem_ctrl = EventControllerKey::new();
+            rem_ctrl.set_propagation_phase(PropagationPhase::Capture);
+            rem_ctrl.connect_key_pressed(move |_, key, keycode, mods| {
+                use gtk4::gdk::ModifierType;
+                let key = base_key(key, keycode);
+                let ctrl = mods.contains(ModifierType::CONTROL_MASK);
+                let shift = mods.contains(ModifierType::SHIFT_MASK);
+                let alt = mods.contains(ModifierType::ALT_MASK);
+                if !(ctrl && shift && !alt && key == gtk4::gdk::Key::c) {
+                    return glib::Propagation::Proceed;
+                }
+                insert_rem_in(&buf_rem);
+                glib::Propagation::Stop
+            });
+            view.add_controller(rem_ctrl);
+        }
+
         // ── Select all (Ctrl+A) ──────────────────────────────────────────────
         {
             let buf_all = buffer.clone();

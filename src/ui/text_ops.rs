@@ -354,7 +354,25 @@ pub fn toggle_scratch(text: &str) -> (String, usize, usize) {
 /// `None` when it already defines it. Included files need their own copy, since a
 /// `#let` in the main file is not visible inside `#include`.
 pub fn scratch_definition_at(text: &str) -> Option<usize> {
-    if text.contains("#let scratch(") || text.contains("#let scratch =") {
+    definition_at(text, "scratch")
+}
+
+/// Like [`scratch_definition_at`], for the `#rem` citation-needed marker.
+pub fn rem_definition_at(text: &str) -> Option<usize> {
+    definition_at(text, "rem")
+}
+
+/// What the citation-needed button types: `#rem[]`, with a space first when it
+/// would otherwise run straight on from the word before it.
+pub fn rem_marker(before: Option<char>) -> &'static str {
+    match before {
+        Some(c) if !c.is_whitespace() && !matches!(c, '[' | '(') => " #rem[]",
+        _ => "#rem[]",
+    }
+}
+
+fn definition_at(text: &str, name: &str) -> Option<usize> {
+    if text.contains(&format!("#let {name}(")) || text.contains(&format!("#let {name} =")) {
         return None;
     }
     let byte = text
@@ -565,6 +583,18 @@ mod tests {
         assert_eq!(wrapped, "#scratch[\n- one\n- two\n]");
         assert_eq!(&wrapped[s..e], "- one\n- two");
         assert_eq!(toggle_scratch(&wrapped).0, "- one\n- two");
+    }
+
+    #[test]
+    fn the_citation_marker_keeps_clear_of_the_word_before_it() {
+        assert_eq!(rem_marker(Some('d')), " #rem[]");
+        assert_eq!(rem_marker(Some('.')), " #rem[]");
+        assert_eq!(rem_marker(Some(' ')), "#rem[]");
+        assert_eq!(rem_marker(Some('\n')), "#rem[]");
+        assert_eq!(rem_marker(None), "#rem[]");
+        let doc = "#let scratch(..notes) = {}\n// ZERKALO-TEMPLATE-END\nText";
+        assert_eq!(rem_definition_at(doc), Some(27));
+        assert_eq!(rem_definition_at("#let rem(..note) = none\n"), None);
     }
 
     #[test]

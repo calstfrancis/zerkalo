@@ -212,6 +212,7 @@ pub fn generate_typst_template(s: &TemplateSettings) -> String {
     }
 
     let _ = writeln!(out, "{SCRATCH_HELPER}");
+    let _ = writeln!(out, "{REM_HELPER}");
     let _ = writeln!(out, "{TEMPLATE_END}");
     let _ = writeln!(out);
 
@@ -413,6 +414,7 @@ pub fn generate_typst_template(s: &TemplateSettings) -> String {
 }
 
 pub(crate) const SCRATCH_HELPER: &str = include_str!("../../../templates/scratch-helper.typ");
+pub(crate) const REM_HELPER: &str = include_str!("../../../templates/rem-helper.typ");
 pub(crate) const VERBATIM_HELPERS: &str = include_str!("../../../templates/verbatim-helpers.typ");
 const VERBATIM_BODY: &str = include_str!("../../../templates/verbatim-body.typ");
 
@@ -636,6 +638,7 @@ pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
     let _ = writeln!(out);
 
     let _ = writeln!(out, "{SCRATCH_HELPER}");
+    let _ = writeln!(out, "{REM_HELPER}");
     let _ = writeln!(out, "{TEMPLATE_END}");
     let _ = writeln!(out);
 

@@ -2057,10 +2057,13 @@ fn outside_scratch<'a>(line: &'a str, depth: &mut usize) -> Vec<&'a str> {
     while i < line.len() {
         let rest = &line[i..];
         if *depth == 0 {
-            if rest.starts_with("#scratch[") {
+            if let Some(open) = ["#scratch[", "#rem["]
+                .into_iter()
+                .find(|o| rest.starts_with(o))
+            {
                 pieces.push(&line[from..i]);
                 *depth = 1;
-                i += "#scratch[".len();
+                i += open.len();
             } else {
                 i += rest.chars().next().map_or(1, char::len_utf8);
             }
@@ -3290,6 +3293,10 @@ mod tests {
         );
         assert_eq!(prose_words("a #scratch[x][y] b"), vec!["a", "b"]);
         assert_eq!(prose_words("ü #scratch[\\é] ö"), vec!["ü", "ö"]);
+        assert_eq!(
+            prose_words("Claim #rem[Livy?] more #rem[]\n"),
+            vec!["Claim", "more"]
+        );
     }
 
     #[test]

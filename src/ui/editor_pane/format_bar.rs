@@ -12,6 +12,7 @@ pub(super) struct FormatBar {
     pub(super) hr_btn: Button,
     pub(super) scratch_btn: Button,
     pub(super) scratch_hide_btn: ToggleButton,
+    pub(super) rem_btn: Button,
     pub(super) line_numbers_btn: ToggleButton,
     pub(super) table_popover: Popover,
     pub(super) selected_rows: Rc<std::cell::Cell<i32>>,
@@ -127,6 +128,14 @@ pub(super) fn build_format_bar() -> FormatBar {
         "Hide scratch notes in the preview",
     )]);
     format_bar.append(&scratch_hide_btn);
+
+    let rem_btn = Button::from_icon_name("dialog-question-symbolic");
+    rem_btn.add_css_class("flat");
+    rem_btn.set_tooltip_text(Some(
+        "Citation needed — marks the spot with CITATION NEEDED in bold on yellow  (#rem[], Ctrl+Shift+C)",
+    ));
+    rem_btn.update_property(&[gtk4::accessible::Property::Label("Citation needed")]);
+    format_bar.append(&rem_btn);
 
     let fb_sep3 = Separator::new(Orientation::Vertical);
     fb_sep3.set_margin_top(6);
@@ -636,6 +645,7 @@ pub(super) fn build_format_bar() -> FormatBar {
                 hr_btn.clone().upcast(),
                 scratch_btn.clone().upcast(),
                 scratch_hide_btn.clone().upcast(),
+                rem_btn.clone().upcast(),
             ],
             zone_b: false,
         },
@@ -661,7 +671,7 @@ pub(super) fn build_format_bar() -> FormatBar {
     let zone_a_anchor_stack: Rc<RefCell<Vec<gtk4::Widget>>> = Rc::new(RefCell::new(vec![
         italic_btn.clone().upcast(),
         h3_btn.clone().upcast(),
-        scratch_hide_btn.clone().upcast(),
+        rem_btn.clone().upcast(),
         line_numbers_btn.clone().upcast(),
         table_btn.clone().upcast(),
         figure_btn.clone().upcast(),
@@ -793,6 +803,7 @@ pub(super) fn build_format_bar() -> FormatBar {
         hr_btn,
         scratch_btn,
         scratch_hide_btn,
+        rem_btn,
         line_numbers_btn,
         table_popover,
         selected_rows,
@@ -862,6 +873,34 @@ pub(super) fn toggle_scratch_in(buf: &Buffer) {
         &buf.iter_at_offset(start_off + sel_s as i32),
         &buf.iter_at_offset(start_off + sel_e as i32),
     );
+    buf.end_user_action();
+}
+
+/// Types a `#rem[]` citation-needed marker at the cursor, or just after the
+/// selection, adding the definition to an older document's setup first in the
+/// same undo step. Shared by the format-bar button and Ctrl+Shift+C.
+pub(super) fn insert_rem_in(buf: &Buffer) {
+    let mut at = match buf.selection_bounds() {
+        Some((_, e)) => e.offset(),
+        None => buf.cursor_position(),
+    };
+    buf.begin_user_action();
+    let whole = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+    if let Some(def_at) = crate::ui::text_ops::rem_definition_at(&whole) {
+        let definition = format!("{}\n", crate::ui::template_dialog::REM_HELPER.trim_end());
+        let mut ins = buf.iter_at_offset(def_at as i32);
+        buf.insert(&mut ins, &definition);
+        if def_at as i32 <= at {
+            at += definition.chars().count() as i32;
+        }
+    }
+    let mut ins = buf.iter_at_offset(at);
+    let before = {
+        let mut prev = ins;
+        prev.backward_char().then(|| prev.char())
+    };
+    buf.insert(&mut ins, crate::ui::text_ops::rem_marker(before));
+    buf.place_cursor(&ins);
     buf.end_user_action();
 }
 

@@ -152,6 +152,11 @@ fn every_kind_of_new_document_can_take_scratch_notes() {
             helper < doc.find(TEMPLATE_END).unwrap(),
             "helper must sit in the template block"
         );
+        let rem = doc.find("#let rem(").expect("rem helper missing");
+        assert!(
+            rem < doc.find(TEMPLATE_END).unwrap(),
+            "{kind:?}: rem must sit in the template block"
+        );
     }
 }
 
@@ -162,7 +167,7 @@ fn scratch_notes_compile_in_every_style() {
         s.include_bibliography = false;
         let doc = generate_typst_template(&s).replacen(
             "Start writing here...",
-            "Start writing here...\n\n#scratch[One loose thought]\n\n#scratch[First][Second]\n\n#scratch[\n  - Listed\n  - Already\n]\n",
+            "Start writing here... #rem[]\n\nA claim#rem[Livy?]\n\n#scratch[One loose thought]\n\n#scratch[First][Second]\n\n#scratch[\n  - Listed\n  - Already\n]\n",
             1,
         );
         assert!(
@@ -190,6 +195,7 @@ fn switching_style_leaves_the_scratch_helper_alone() {
     let doc = generate_typst_template(&settings_for("chicago-notes"));
     let switched = replace_heading_styles_in_template(&doc, "apa");
     assert!(switched.contains(SCRATCH_HELPER.trim_end()));
+    assert!(switched.contains(REM_HELPER.trim_end()));
 }
 
 #[test]
