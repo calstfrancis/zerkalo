@@ -16,11 +16,11 @@
       <li>Multi-file tabs with modified indicator and inline compile-error dots</li>
       <li>Syntax highlighting, find and replace that ignores accents and line breaks with marks beside the scrollbar and the preview following the current match, project-wide find in files, auto-pair brackets — selecting text and typing an opening bracket or quote wraps the selection instead of replacing it</li>
       <li>Ctrl+B / Ctrl+I bold and italic formatting with toggle-off support</li>
-      <li>Scratch notes — notes to yourself beside a paragraph or section, printed small, grey and bulleted between two thin rules; Ctrl+Shift+N or the format bar's pencil turns a selection into a note and back, and one line hides them all for a final copy</li>
+      <li>Scratch notes — notes to yourself beside a paragraph or section, printed small, grey and bulleted between two thin rules; Ctrl+Shift+N or the format bar's pencil turns a selection into a note and back, and one line hides them all for a final copy; they are left out of the word count</li>
       <li>Writing helpers — lists continue on Enter and nest with Tab, paste a web address over selected text to make a link, Alt+Up / Alt+Down move lines, Alt+Shift+Right / Left select more or less, and matching *, _, $ and quotes are highlighted</li>
       <li>Inline completion — type # for a dim suggestion after the cursor previewing what will be inserted, with its signature and keys in the status bar; Tab accepts, and a compact ranked list joins in once the prefix narrows things down. Backed by bundled tinymist where available</li>
-      <li>Citation and CV autocomplete — type @ or ! for the same inline suggestion over BibTeX keys and Skrizhal CV entries</li>
-      <li>Spell check with suggestions, Ignore All, and language selector; typewriter scrolling option</li>
+      <li>Citation and CV autocomplete — type @ or ! for the same inline suggestion over BibTeX keys and Skrizhal CV entries, even right after a word (claim@smith2020)</li>
+      <li>Spell check of your writing only (not the template or Typst code) with suggestions, Ignore All, and language selector; typewriter scrolling option</li>
       <li>Word count, reading time, word-count goal, session delta, and section word count</li>
       <li>Command palette (Ctrl+K) — fuzzy search over commands and headings</li>
       <li>Breadcrumb bar with heading path and section word count</li>
@@ -89,6 +89,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.68.1" date="2026-12-05">
+      <description>
+        <p>0.68.1 "Quiet Margin" — spell check and word count that know what is writing. Spell check now starts at the document body and leaves Typst code alone, so the template's setup and helpers, #let/#set/#show lines and #if conditions are no longer underlined. Scratch notes are left out of the word count. Typing @ right after a word now brings up citation suggestions, as in claim@smith2020, with no space to type and delete; type \@ for a plain at-sign.</p>
+      </description>
+    </release>
     <release version="0.68.0" date="2026-12-04">
       <description>
         <p>0.68.0 "Grey Pencil" — notes to yourself, on the page. Every document can hold scratch notes: reminders about a paragraph or section, set small, grey and bulleted between two thin rules. Select text and press Ctrl+Shift+N, or use the new pencil button on the format bar, to turn it into a note and back; older documents get the definition added automatically, and one line hides every note for a final copy. The Typst cheatsheet explains when and how to use them. Also fixes changing the citation style of a Verbatim document, which used to remove its verbatim helpers and stop it compiling.</p>

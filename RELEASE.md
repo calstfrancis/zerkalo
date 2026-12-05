@@ -1,13 +1,13 @@
-<!-- zerkalo-release: 0.68.0 -->
+<!-- zerkalo-release: 0.68.1 -->
 ### What's new
 
-Notes to yourself, on the page.
+Spell check and word count that know what is writing.
 
-**Scratch notes.** A place to think on the page without touching your writing: what a paragraph still needs, a source to track down, a question for your supervisor. Write `#scratch[…]` beside the paragraph or section it's about, and it prints small, grey and bulleted between two thin rules, so you see it as you read your draft back but never mistake it for the text. Give it several brackets for several bullets, or write a list inside one.
+**Spell check leaves code alone.** Spell check now starts where your writing starts, so the template's setup, title details and helpers are no longer underlined. It also skips lines of Typst code (`#let`, `#set`, `#show`, `#import`, `#include`) and the conditions of `#if`, `#for` and `#while`, while still checking the text inside their brackets.
 
-**One key to make a note.** Select some text and press Ctrl+Shift+N, or click the new pencil button on the format bar, and it becomes a scratch note; do it again to turn it back into text. Older documents get the definition added for you the first time. When the work is ready to hand in, one line in the document's setup (`#let scratch(..notes) = none`) leaves every note out of the PDF while keeping them in your file. The Typst cheatsheet has a new section on when and how to use them.
+**Scratch notes don't pad the word count.** Notes to yourself in `#scratch[…]` are left out of every word count: the status bar, sections, your word-count goal, the outline and the Library.
 
-**Verbatim documents survive a style change.** Changing the citation style of a Verbatim document used to remove the helpers that lay out the numbered script, so the document stopped compiling. They now stay where they are.
+**Cite right after a word.** Typing `@` brings up citation suggestions even with no space before it, as in `claim@smith2020`, so citing no longer means typing a space and deleting it afterwards. To write a plain at-sign, such as in an email address, type `\@`.
 
 ---
 

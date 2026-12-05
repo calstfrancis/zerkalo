@@ -2018,25 +2018,81 @@ pub fn snippet_to_markup(raw: &str) -> String {
 pub fn prose_words(content: &str) -> Vec<&str> {
     let mut in_code_block = false;
     let mut words = Vec::new();
+    let mut scratch_depth = 0usize;
     for line in content.lines() {
+        let line_was_scratch = scratch_depth > 0;
+        let pieces = outside_scratch(line, &mut scratch_depth);
         let t = line.trim();
-        if t.starts_with("```") {
+        if !line_was_scratch && t.starts_with("```") {
             in_code_block = !in_code_block;
             continue;
         }
-        if in_code_block || t.starts_with("//") || t.starts_with('#') {
+        if in_code_block
+            || t.starts_with("//")
+            || (t.starts_with('#') && !t.starts_with("#scratch["))
+        {
             continue;
         }
-        words.extend(t.split_whitespace().filter(|w| {
-            // Not citation keys, labels or inline code — nor the `==` that
-            // marks a heading, which is syntax, not a word.
-            !w.starts_with('@')
-                && !w.starts_with('<')
-                && !w.starts_with('`')
-                && !w.chars().all(|c| c == '=')
-        }));
+        for piece in pieces {
+            words.extend(piece.split_whitespace().filter(|w| {
+                // Not citation keys, labels or inline code — nor the `==` that
+                // marks a heading, which is syntax, not a word.
+                !w.starts_with('@')
+                    && !w.starts_with('<')
+                    && !w.starts_with('`')
+                    && !w.chars().all(|c| c == '=')
+            }));
+        }
     }
     words
+}
+
+/// The parts of `line` outside `#scratch[...]` notes, which are notes to
+/// yourself rather than part of the piece. `depth` carries an open note's
+/// bracket depth over to the next line.
+fn outside_scratch<'a>(line: &'a str, depth: &mut usize) -> Vec<&'a str> {
+    let mut pieces = Vec::new();
+    let mut from = 0;
+    let mut i = 0;
+    while i < line.len() {
+        let rest = &line[i..];
+        if *depth == 0 {
+            if rest.starts_with("#scratch[") {
+                pieces.push(&line[from..i]);
+                *depth = 1;
+                i += "#scratch[".len();
+            } else {
+                i += rest.chars().next().map_or(1, char::len_utf8);
+            }
+            continue;
+        }
+        match rest.as_bytes()[0] {
+            b'\\' => {
+                i += 1;
+                if i >= line.len() {
+                    break;
+                }
+            }
+            b'[' => *depth += 1,
+            b']' => {
+                *depth -= 1;
+                // `#scratch[a][b]` is one note with two points.
+                if *depth == 0 && line[i + 1..].starts_with('[') {
+                    *depth = 1;
+                    i += 1;
+                }
+                if *depth == 0 {
+                    from = i + 1;
+                }
+            }
+            _ => {}
+        }
+        i += line[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    if *depth == 0 {
+        pieces.push(&line[from..]);
+    }
+    pieces
 }
 
 /// A file's modification time (nanoseconds) and length — the stamp that says
@@ -3220,6 +3276,20 @@ mod tests {
             prose_words("== Second heading\nBody text\n"),
             vec!["Second", "heading", "Body", "text"]
         );
+    }
+
+    #[test]
+    fn scratch_notes_are_not_counted_as_prose() {
+        assert_eq!(
+            prose_words("One #scratch[check [this] date] two\n"),
+            vec!["One", "two"]
+        );
+        assert_eq!(
+            prose_words("Before.\n#scratch[\n  - a note\n  - another \\] still\n]\nAfter é.\n"),
+            vec!["Before.", "After", "é."]
+        );
+        assert_eq!(prose_words("a #scratch[x][y] b"), vec!["a", "b"]);
+        assert_eq!(prose_words("ü #scratch[\\é] ö"), vec!["ü", "ö"]);
     }
 
     #[test]

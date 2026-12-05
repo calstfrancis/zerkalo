@@ -2775,8 +2775,16 @@ pub(super) fn strip_typst_markup_with(
                 }
                 continue;
             }
-            let is_cite_call = chars[ident_start..i].iter().collect::<String>() == "cite"
-                && chars.get(i) == Some(&'(');
+            let ident: String = chars[ident_start..i].iter().collect();
+            // Scratch notes are notes to yourself, not part of the piece.
+            if ident == "scratch" {
+                while i < n && matches!(chars[i], '[' | '(' | '{') {
+                    i = skip_balanced_typst(&chars, i, n);
+                }
+                out.push(' ');
+                continue;
+            }
+            let is_cite_call = ident == "cite" && chars.get(i) == Some(&'(');
             if let (Some(w), true) = (cites, is_cite_call) {
                 let end = skip_balanced_typst(&chars, i, n);
                 let args: String = chars[i + 1..end.saturating_sub(1).max(i + 1)]
@@ -2980,6 +2988,25 @@ mod tests {
         );
         assert_eq!(count_content_words("write me@example.org today"), 3);
         assert_eq!(count_content_words("see @a.b-c. Next"), 2);
+    }
+
+    #[test]
+    fn scratch_notes_are_left_out_of_the_count() {
+        assert_eq!(
+            count_content_words("One two #scratch[check this date] three."),
+            3
+        );
+        assert_eq!(
+            count_content_words(
+                "Para one.\n#scratch[\n  - point one\n  - point [two]\n]\nPara two.\n"
+            ),
+            4
+        );
+        assert_eq!(count_content_words("a #scratch[x][y z] b"), 2);
+        assert_eq!(
+            count_section_words("= H\nWords here #scratch[not these]\n", None),
+            2
+        );
     }
 
     #[test]

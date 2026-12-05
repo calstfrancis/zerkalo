@@ -224,7 +224,9 @@ pub fn extract_words(text: &str) -> Vec<(usize, usize, String)> {
     let chars: Vec<char> = text.chars().collect();
     let n = chars.len();
     let mut result = Vec::new();
-    let mut i = 0;
+    // Everything Zerkalo's template generated (preamble, header block, title
+    // metadata) is configuration, not prose — start at the user's own body.
+    let mut i = text[..template_end_byte(text)].chars().count();
     let mut in_raw_block = false;
     let mut in_block_comment = false;
     let mut in_math = false;
@@ -335,6 +337,7 @@ pub fn extract_words(text: &str) -> Vec<(usize, usize, String)> {
         // ── hash function #ident(...)[...]{...} ──────────────────────────────
         if c == '#' {
             i += 1;
+            let ident_start = i;
             // skip identifier
             while i < n
                 && (chars[i].is_alphanumeric()
@@ -344,6 +347,30 @@ pub fn extract_words(text: &str) -> Vec<(usize, usize, String)> {
             {
                 i += 1;
             }
+            // Statements that are code, not prose: skip the whole line
+            // (bracket groups that run on across lines included).
+            if matches!(
+                chars[ident_start..i].iter().collect::<String>().as_str(),
+                "let" | "import" | "include" | "show" | "set"
+            ) {
+                while i < n && chars[i] != '\n' {
+                    i = if matches!(chars[i], '(' | '{' | '[') {
+                        skip_balanced(&chars, i, n)
+                    } else {
+                        i + 1
+                    };
+                }
+                continue;
+            }
+            // `#if cond [..]`, `#for x in xs [..]`: the condition is code, the
+            // `[..]` body is prose and is left to the loop.
+            if matches!(
+                chars[ident_start..i].iter().collect::<String>().as_str(),
+                "if" | "for" | "while"
+            ) {
+                i = skip_condition(&chars, i, n);
+                continue;
+            }
             // skip argument groups; [ ] content is prose so we DO NOT skip it here
             // but we must skip ( ) and { }
             while i < n && matches!(chars[i], '(' | '{') {
@@ -351,6 +378,13 @@ pub fn extract_words(text: &str) -> Vec<(usize, usize, String)> {
             }
             // [ ] content: let the outer loop handle it (it's prose)
             continue;
+        }
+
+        if c == ']' {
+            if let Some(next) = skip_else(&chars, i + 1, n) {
+                i = next;
+                continue;
+            }
         }
 
         // ── heading markers = at line start ───────────────────────────────────
@@ -400,6 +434,62 @@ pub fn extract_words(text: &str) -> Vec<(usize, usize, String)> {
     }
 
     result
+}
+
+/// Byte offset where the user's own body begins: the body marker if the
+/// document has one, else the end of a `ZERKALO-TEMPLATE-END` line, else 0.
+fn template_end_byte(text: &str) -> usize {
+    const BODY_MARKERS: &[&str] = &["// ── Document body", "// ── Chapters"];
+    if let Some(p) = BODY_MARKERS.iter().filter_map(|m| text.find(m)).min() {
+        return p;
+    }
+    const END: &str = "// ZERKALO-TEMPLATE-END";
+    match text.find(END) {
+        Some(p) => text[p..].find('\n').map_or(text.len(), |nl| p + nl + 1),
+        None => 0,
+    }
+}
+
+/// Skips an `if`/`for`/`while` condition up to its body. A `{..}` body is code
+/// and is skipped too; a `[..]` body is prose, so it stops at the `[`.
+fn skip_condition(chars: &[char], mut i: usize, n: usize) -> usize {
+    while i < n && chars[i] != '\n' {
+        match chars[i] {
+            '[' => return i,
+            '{' => return skip_balanced(chars, i, n),
+            '(' => i = skip_balanced(chars, i, n),
+            '"' => {
+                i += 1;
+                while i < n && chars[i] != '"' && chars[i] != '\n' {
+                    i += if chars[i] == '\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    i.min(n)
+}
+
+/// After the `]` closing an `#if` body, the start of a following `else`
+/// (or `else if cond`) up to its body, if one follows.
+fn skip_else(chars: &[char], i: usize, n: usize) -> Option<usize> {
+    let mut j = i;
+    while j < n && matches!(chars[j], ' ' | '\t') {
+        j += 1;
+    }
+    let word = |at: usize, w: &str| {
+        let len = w.chars().count();
+        at + len <= n
+            && chars[at..at + len].iter().copied().eq(w.chars())
+            && chars.get(at + len).is_none_or(|c| !c.is_alphanumeric())
+    };
+    if !word(j, "else") {
+        return None;
+    }
+    let k = skip_condition(chars, j + 4, n);
+    let found_body = chars.get(k) == Some(&'[') || (k > 0 && chars[k - 1] == '}');
+    found_body.then_some(k)
 }
 
 fn skip_balanced(chars: &[char], start: usize, n: usize) -> usize {
@@ -641,6 +731,29 @@ mod tests {
     }
 
     #[test]
+    fn conditions_are_code_but_their_bodies_are_prose() {
+        assert_eq!(
+            words("#if show-presentations [Talks given]\n#for item in items-list [Each one]\n"),
+            vec!["Talks", "given", "Each", "one"]
+        );
+        assert_eq!(
+            words("#if doc-affil != \"[x]\" [Here] else if other-flag [There] else [Elsewhere]"),
+            vec!["Here", "There", "Elsewhere"]
+        );
+        assert_eq!(words("#if flagg-val { codey } after"), vec!["after"]);
+        assert_eq!(
+            words("see [one] else where"),
+            vec!["see", "one", "else", "where"]
+        );
+    }
+
+    #[test]
+    fn template_preamble_and_code_statements_are_skipped() {
+        let doc = "#let helper = \"quick brown\"\n#set text(font: \"Libertinus\")\n// ZERKALO-TEMPLATE-END\n#set document(title: [Wibble Wobble])\n// ── Document body\nhello world #let other = [zork flim]\nreal prose\n";
+        assert_eq!(words(doc), vec!["hello", "world", "real", "prose"]);
+    }
+
+    #[test]
     fn math_regions_are_skipped() {
         assert_eq!(words("prose $alpha beta$ prose"), vec!["prose", "prose"]);
     }
@@ -679,7 +792,7 @@ mod tests {
     #[test]
     fn a_detached_brace_block_is_not_skipped() {
         assert_eq!(
-            words("#let value = {contents} after"),
+            words("#emph value = {contents} after"),
             vec!["value", "contents", "after"]
         );
     }

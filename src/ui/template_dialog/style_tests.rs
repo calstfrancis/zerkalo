@@ -213,3 +213,47 @@ fn switching_style_keeps_the_verbatim_helpers() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(result.is_ok(), "{:?}", result.err());
 }
+
+#[test]
+fn spell_check_sees_only_the_writing_in_a_new_document() {
+    let kinds = [
+        BodyKind::Academic,
+        BodyKind::Book,
+        BodyKind::Letter,
+        BodyKind::Poetry,
+        BodyKind::Verbatim,
+        BodyKind::Cv,
+    ];
+    for kind in kinds {
+        for (_, key) in CITATION_STYLES {
+            let mut s = settings_for(key);
+            s.body_kind = kind;
+            let doc = generate_typst_template(&s);
+            let body = ["// ── Document body", "// ── Chapters"]
+                .iter()
+                .filter_map(|m| doc.find(m))
+                .min()
+                .unwrap_or_else(|| doc.find(TEMPLATE_END).unwrap());
+            let body = doc[..body].chars().count();
+            for (start, _, word) in crate::spellcheck::extract_words(&doc) {
+                assert!(
+                    start >= body,
+                    "{kind:?}/{key}: template word {word:?} checked"
+                );
+            }
+        }
+    }
+    let words = |kind| {
+        let mut s = settings_for("chicago-notes");
+        s.body_kind = kind;
+        crate::spellcheck::extract_words(&generate_typst_template(&s))
+            .into_iter()
+            .map(|w| w.2)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        words(BodyKind::Letter),
+        ["Start", "writing", "your", "letter", "here", "Sincerely"]
+    );
+    assert!(words(BodyKind::Cv).is_empty(), "{:?}", words(BodyKind::Cv));
+}

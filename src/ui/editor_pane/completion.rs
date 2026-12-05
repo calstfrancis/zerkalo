@@ -754,16 +754,13 @@ impl EditorPane {
                 dismiss_popup(buf, &popup_ac, &mark_ac);
                 return;
             }
-            let prev_is_word = {
+            // `claim@key` is a citation in Typst, so a word before the `@` must
+            // not stop the suggestions; only `\@`, Typst's literal at-sign, does.
+            let escaped = {
                 let mut prev = at_iter;
-                if prev.backward_char() {
-                    let ch = prev.char();
-                    ch.is_alphanumeric() || ch == '_'
-                } else {
-                    false
-                }
+                prev.backward_char() && prev.char() == '\\'
             };
-            if prev_is_word {
+            if escaped {
                 *bib_active_ac.borrow_mut() = false;
                 clear_citation_ghost(&ghost_ac, &ghost_bib_ac, &hint_ac);
                 dismiss_popup(buf, &popup_ac, &mark_ac);

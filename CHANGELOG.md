@@ -3,6 +3,17 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.68.1] "Quiet Margin" — 2026-12-05 — Spell check and word count that know what is writing
+
+### Changed
+
+- **Citations right after a word.** Typing `@` now brings up citation suggestions even with no space before it, as in `claim@smith2020`, which Typst already reads as a citation. Before, the suggestions only appeared after a space, so citing meant typing a space and deleting it afterwards. To write a plain at-sign, such as in an email address, type `\@`.
+- **Scratch notes don't count as words.** Text inside `#scratch[…]` is left out of the status-bar word count, section counts, the word-count goal, the outline's per-section counts and the Library's counts.
+
+### Fixed
+
+- **Spell check no longer checks code or the template.** It starts at the document body, so the template's setup, title metadata and helpers are skipped. It also skips `#let`, `#set`, `#show`, `#import` and `#include` lines, and the conditions of `#if`, `#for` and `#while` (their `[…]` text is still checked).
+
 ## [0.68.0] "Grey Pencil" — 2026-12-04 — Notes to yourself, on the page
 
 ### Added
