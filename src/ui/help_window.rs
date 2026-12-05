@@ -293,7 +293,7 @@ fn shortcuts_blocks() -> Vec<Block<'static>> {
         Block::Gap,
         Block::H2("The preview"),
         Block::CodeOwned(format!(
-            "{compile:<20}Update the preview\nCtrl+Shift+E        Export PDF to the Export dialog's remembered folder (no dialog)\nCtrl+P              Print — printer, page range, layout, copies, all on one sheet\nAuto-compile        Fires automatically after each change\nCtrl+click preview  Jump to that exact spot in the source (so does a double-click)\nCtrl+click text     Show that spot in the preview"
+            "{compile:<20}Update the preview\nCtrl+Shift+E        Export PDF to the Export dialog's remembered folder (no dialog)\nCtrl+P              Print — preview, printer, copies, pages per sheet, booklet; Save as PDF\nAuto-compile        Fires automatically after each change\nCtrl+click preview  Jump to that exact spot in the source (so does a double-click)\nCtrl+click text     Show that spot in the preview"
         )),
         Block::Gap,
         Block::H2("Navigation"),

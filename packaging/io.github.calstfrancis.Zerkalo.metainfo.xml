@@ -21,6 +21,7 @@
       <li>Inline completion — type # for a dim suggestion after the cursor previewing what will be inserted, with its signature and keys in the status bar; Tab accepts, and a compact ranked list joins in once the prefix narrows things down. Backed by bundled tinymist where available</li>
       <li>Citation and CV autocomplete — type @ or ! for the same inline suggestion over BibTeX keys and Skrizhal CV entries, even right after a word (claim@smith2020)</li>
       <li>Spell check of your writing only (not the template or Typst code) with suggestions, Ignore All, and language selector; typewriter scrolling option</li>
+      <li>Print through the Fond print window — a preview of every sheet, printer, copies, two-sided, black and white, one/two/four pages a sheet or a booklet, Save as PDF; text stays vector</li>
       <li>Word count, reading time, word-count goal, session delta, and section word count</li>
       <li>Command palette (Ctrl+K) — fuzzy search over commands and headings</li>
       <li>Breadcrumb bar with heading path and section word count</li>
@@ -89,6 +90,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.69.0" date="2026-12-05">
+      <description>
+        <p>0.69.0 "Fair Copy" — printing through the Fond suite's own print window. A preview of every sheet you can step through, the printer, copies, two-sided and black and white, one, two or four pages a sheet or a booklet, Save as PDF, and the system's print dialog one click away. Text stays vector, and the quick setups and the document's own paper are kept.</p>
+      </description>
+    </release>
     <release version="0.68.1" date="2026-12-05">
       <description>
         <p>0.68.1 "Quiet Margin" — spell check and word count that know what is writing. Spell check now starts at the document body and leaves Typst code alone, so the template's setup and helpers, #let/#set/#show lines and #if conditions are no longer underlined. Scratch notes are left out of the word count. Typing @ right after a word now brings up citation suggestions, as in claim@smith2020, with no space to type and delete; type \@ for a plain at-sign.</p>

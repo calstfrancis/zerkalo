@@ -4847,7 +4847,7 @@ fn print_from_preview(
     toast_overlay: &adw::ToastOverlay,
     error_panel: &ErrorPanel,
     project_root: &Path,
-    config: &Rc<RefCell<Config>>,
+    _config: &Rc<RefCell<Config>>,
 ) {
     // Print what's on screen, not the last saved state. `compile_inputs`
     // carries the unsaved buffer contents, but only the preview's own snapshot —
@@ -4870,59 +4870,41 @@ fn print_from_preview(
         return;
     }
 
-    let Some(request) = crate::ui::print_sheet::request_for(preview) else {
+    let Some((root, overrides, sys_inputs, bib_path)) = preview.compile_inputs() else {
         toast_overlay.say(adw::Toast::new("Zerkalo isn't sure which file is your document. Mark one with the star (★) in the file list, then try again."));
         return;
     };
+    let job_name = root
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document")
+        .to_string();
+    let request = crate::ui::print::PrintRequest {
+        root,
+        overrides,
+        sys_inputs,
+        bib_path,
+        job_name,
+    };
 
     let toast_for_errors = toast_overlay.clone();
-    let toast_for_status = toast_overlay.clone();
     let panel = error_panel.clone();
     let root_for_errors = project_root.to_path_buf();
-    let config_for_save = config.clone();
 
-    crate::ui::print_sheet::PrintSheet::open(
-        parent,
-        request,
-        &config.borrow(),
-        move |prefs| {
-            let mut cfg = config_for_save.borrow_mut();
-            if cfg.print != prefs {
-                cfg.print = prefs;
-                let _ = cfg.save();
-            }
-        },
-        move |msg| {
-            let errors = parse_typst_errors(&msg, &root_for_errors);
-            if errors.is_empty() {
-                let t = adw::Toast::new(&format!("Couldn't print: {msg}"));
-                t.set_timeout(5);
-                toast_for_errors.say(t);
-            } else {
-                panel.show_compile_errors(errors);
-                panel.widget().set_visible(true);
-                let t = adw::Toast::new("Couldn't print — see the error panel.");
-                t.set_timeout(4);
-                toast_for_errors.say(t);
-            }
-        },
-        move |status| {
-            use crate::ui::print::PrintStatus;
-            match status {
-                PrintStatus::Failed(msg) => {
-                    let t = adw::Toast::new(&format!("Couldn't print: {msg}"));
-                    t.set_timeout(5);
-                    toast_for_status.say(t);
-                }
-                PrintStatus::Cancelled => {}
-                PrintStatus::Sent => {
-                    let t = adw::Toast::new("Sent to printer");
-                    t.set_timeout(3);
-                    toast_for_status.say(t);
-                }
-            }
-        },
-    );
+    crate::ui::fond_print::open(parent, request, toast_overlay, move |msg| {
+        let errors = parse_typst_errors(&msg, &root_for_errors);
+        if errors.is_empty() {
+            let t = adw::Toast::new(&format!("Couldn't print: {msg}"));
+            t.set_timeout(5);
+            toast_for_errors.say(t);
+        } else {
+            panel.show_compile_errors(errors);
+            panel.widget().set_visible(true);
+            let t = adw::Toast::new("Couldn't print — see the error panel.");
+            t.set_timeout(4);
+            toast_for_errors.say(t);
+        }
+    });
 }
 
 fn update_draft_toggle_label(btn: &gtk4::ToggleButton, is_draft: bool) {

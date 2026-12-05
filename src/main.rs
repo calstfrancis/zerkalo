@@ -34,7 +34,6 @@ mod git_sync;
 mod github_auth;
 mod i18n;
 mod import_log;
-mod imposition;
 mod kartoteka_link;
 mod keybindings;
 mod library;

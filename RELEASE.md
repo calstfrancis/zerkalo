@@ -1,13 +1,15 @@
-<!-- zerkalo-release: 0.68.1 -->
+<!-- zerkalo-release: 0.69.0 -->
 ### What's new
 
-Spell check and word count that know what is writing.
+One print window for the Fond suite.
 
-**Spell check leaves code alone.** Spell check now starts where your writing starts, so the template's setup, title details and helpers are no longer underlined. It also skips lines of Typst code (`#let`, `#set`, `#show`, `#import`, `#include`) and the conditions of `#if`, `#for` and `#while`, while still checking the text inside their brackets.
+**A print window with a preview.** Ctrl+P now opens the same print window Pereplyot and Sputnik use. It shows every sheet as it will come out, with arrows (or Page Up and Page Down) to step through them, and has the printer, copies, one- or two-sided and black and white, and one, two or four pages to a sheet or a booklet to fold. Proof, final and booklet quick setups and the document's own paper size are kept. Print goes straight to the printer.
 
-**Scratch notes don't pad the word count.** Notes to yourself in `#scratch[…]` are left out of every word count: the status bar, sections, your word-count goal, the outline and the Library.
+**Save as PDF, and the system dialog.** Save as PDF puts exactly what the preview shows into a file, and the arrow beside Print opens the system's print dialog for anything else. In a narrow window the preview sits above the settings.
 
-**Cite right after a word.** Typing `@` brings up citation suggestions even with no space before it, as in `claim@smith2020`, so citing no longer means typing a space and deleting it afterwards. To write a plain at-sign, such as in an email address, type `\@`.
+**Text stays text.** Where nothing needs repainting, the PDF is sent or saved with its text as text, so printing stays sharp at the printer's own resolution.
+
+Print settings start afresh once, as they're now kept by the shared window.
 
 ---
 

@@ -3,6 +3,13 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.69.0] "Fair Copy" — 2026-12-05 — One print window for the Fond suite
+
+### Changed
+
+- **Printing uses the Fond suite's print window,** the same one Pereplyot has, from the shared `fond-print` crate. It keeps what Zerkalo's own sheet did (printer, copies, two-sided, black and white, one/two/four pages a sheet and booklets, the three quick setups, the document's own paper, text kept as vectors) and adds a preview of every sheet that you can step through, Save as PDF from the same window, a narrow layout, black and white that keeps its texture, and the system's print dialog one click away beside Print. The print window's settings are kept in `~/.config/zerkalo/print.json`, so the earlier print settings start afresh once.
+- The document's own page numbers are shown as the pages' names in the preview.
+
 ## [0.68.1] "Quiet Margin" — 2026-12-05 — Spell check and word count that know what is writing
 
 ### Changed
