@@ -191,6 +191,22 @@ jobs:
           fi
           echo "${{ secrets.FLATPAK_GPG_PASSPHRASE }}" | "$PRESET_BIN" --preset "$KEYGRIP"
 
+      # The manifest's git source is `branch: main`, so flatpak-builder would clone whatever
+      # main is *now* — not the commit the tag points at and CI just verified. A later push to
+      # main during the CI wait, or re-running an old tag's workflow, would then ship untested
+      # code under the old version number (Zerkalo 0.68.1 built 0.69.0's code this way, pushed
+      # minutes after it, and failed). Pin it to this exact commit for the build. Same step as
+      # Kartoteka's.
+      - name: Pin the manifest to this exact commit
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          MANIFEST=packaging/io.github.calstfrancis.Zerkalo.yml
+          grep -q '^        branch: main$' "$MANIFEST" || { echo "ERROR: expected 'branch: main' in $MANIFEST"; exit 1; }
+          sed -i "s/^        branch: main$/        commit: $SHA/" "$MANIFEST"
+          grep -n 'commit:' "$MANIFEST"
+
       - name: Build flatpak
         run: |
           flatpak-builder --force-clean --user --install build-flatpak \
