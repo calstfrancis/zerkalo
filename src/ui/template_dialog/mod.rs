@@ -117,7 +117,7 @@ const HEADER_OPTIONS: &[&str] = &[
 // The previous values (0.9em / 1.2em) rendered at ~1.19× and ~1.41× — so a
 // document set to "Double", as APA, MLA, Chicago and Turabian all require for
 // submission, came out barely wider than 1.4 spacing.
-const SPACING_OPTIONS: &[(&str, &str)] = &[
+pub(crate) const SPACING_OPTIONS: &[(&str, &str)] = &[
     ("Single", "0.65em"),
     ("1.5 Lines", "1.07em"),
     ("Double", "1.65em"),
@@ -3884,7 +3884,7 @@ pub fn parse_font_size(content: &str) -> Option<String> {
                 let after = t[start + 5..].trim_start();
                 let token: String = after
                     .chars()
-                    .take_while(|c| !c.is_whitespace() && *c != ',')
+                    .take_while(|c| !c.is_whitespace() && !matches!(c, ',' | ')'))
                     .collect();
                 if !token.is_empty() {
                     last_found = Some(token);
@@ -3898,6 +3898,16 @@ pub fn parse_font_size(content: &str) -> Option<String> {
         }
     }
     last_found
+}
+
+/// The document's line spacing as the format bar shows it: the option's name
+/// ("Single", "1.5 Lines", "Double"), the raw value for anything else, or
+/// "spacing" when the document doesn't set one.
+pub(crate) fn spacing_label(content: &str) -> String {
+    match parse_spacing(content) {
+        Some(v) => spacing_index(&v).map_or(v, |i| SPACING_OPTIONS[i].0.to_string()),
+        None => "spacing".into(),
+    }
 }
 
 /// Which line-spacing option a document's `leading:` corresponds to, including
@@ -5294,6 +5304,43 @@ french:
         assert_eq!(cv_style_index("classic"), Some(2));
         assert_eq!(cv_style_index("sidebar"), Some(3));
         assert_eq!(cv_style_index("not-a-style"), None);
+    }
+
+    #[test]
+    fn the_format_bar_sets_and_reads_back_line_spacing() {
+        let doc = generated_document();
+        assert_eq!(spacing_label(&doc), "Single");
+        let double = set_template_spacing(&doc, "1.65em").unwrap();
+        assert_eq!(spacing_label(&double), "Double");
+        assert_eq!(parse_spacing(&double).as_deref(), Some("1.65em"));
+        let changed: Vec<_> = doc
+            .lines()
+            .zip(double.lines())
+            .filter(|(a, b)| a != b)
+            .collect();
+        assert_eq!(changed.len(), 1, "{changed:?}");
+        assert!(changed[0].1.contains("leading: 1.65em, spacing: 1.65em"));
+        assert_eq!(doc.lines().count(), double.lines().count());
+
+        // A passage with its own spacing is not the document's spacing.
+        let passage = format!("{double}#[#set par(leading: 1.07em, spacing: 1.07em)\nAside.\n]\n");
+        assert_eq!(spacing_label(&passage), "Double");
+
+        // No `#set par` in the block: one is added at its end.
+        let bare = format!("{TEMPLATE_BEGIN}\n#set text(size: 12pt)\n{TEMPLATE_END}\nBody\n");
+        let set = set_template_spacing(&bare, "1.07em").unwrap();
+        assert_eq!(spacing_label(&set), "1.5 Lines");
+        assert!(set.contains("#set par(leading: 1.07em, spacing: 1.07em)\n// ZERKALO-TEMPLATE-END"));
+        assert_eq!(spacing_label("Just prose\n"), "spacing");
+        assert_eq!(set_template_spacing("Just prose\n", "1.65em"), None);
+    }
+
+    #[test]
+    fn a_lone_size_argument_reads_without_its_bracket() {
+        assert_eq!(
+            parse_font_size("#set text(size: 11pt)\n").as_deref(),
+            Some("11pt")
+        );
     }
 
     #[test]

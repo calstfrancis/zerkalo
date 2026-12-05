@@ -281,8 +281,11 @@ pub struct EditorPane {
     on_focus_toggle: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
     on_doc_font: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
     on_doc_font_size: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
+    on_doc_spacing: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
+    on_scratch_visibility: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
     font_bar_label: Label,
     size_bar_label: Label,
+    spacing_bar_label: Label,
     line_numbers_override: Rc<Cell<bool>>,
     line_numbers_btn: ToggleButton,
     cv_mode: Rc<Cell<bool>>,
@@ -480,6 +483,7 @@ impl EditorPane {
             pb_btn,
             hr_btn,
             scratch_btn,
+            scratch_hide_btn,
             line_numbers_btn,
             table_popover,
             selected_rows,
@@ -499,6 +503,9 @@ impl EditorPane {
             size_popover,
             size_buttons,
             size_bar_label,
+            spacing_popover,
+            spacing_buttons,
+            spacing_bar_label,
             format_bar_container,
         } = build_format_bar();
 
@@ -726,8 +733,11 @@ impl EditorPane {
             on_focus_toggle: Rc::new(RefCell::new(None)),
             on_doc_font: Rc::new(RefCell::new(None)),
             on_doc_font_size: Rc::new(RefCell::new(None)),
+            on_doc_spacing: Rc::new(RefCell::new(None)),
+            on_scratch_visibility: Rc::new(RefCell::new(None)),
             font_bar_label,
             size_bar_label,
+            spacing_bar_label,
             line_numbers_override: Rc::new(Cell::new(false)),
             line_numbers_btn,
             cv_mode: Rc::new(Cell::new(false)),
@@ -860,7 +870,12 @@ impl EditorPane {
         ep.wire_tab_view();
 
         // Restore focus to editor when format bar popovers close (item 2)
-        for pop in [&table_popover, &font_popover, &size_popover] {
+        for pop in [
+            &table_popover,
+            &font_popover,
+            &size_popover,
+            &spacing_popover,
+        ] {
             let ep_fc = ep.clone();
             pop.connect_closed(move |_| {
                 ep_fc.grab_focus();
@@ -891,6 +906,25 @@ impl EditorPane {
                 sp.popdown();
                 if let Some(f) = ep_s.on_doc_font_size.borrow().as_ref() {
                     f(sn2.clone());
+                }
+            });
+        }
+        // Line spacing: the selected paragraphs if there is a selection, else
+        // the whole document (through the same template-line edit as font and size).
+        for (leading, btn) in &spacing_buttons {
+            let leading = leading.clone();
+            let ep_sp = ep.clone();
+            let sp = spacing_popover.clone();
+            btn.connect_clicked(move |_| {
+                sp.popdown();
+                let Some((view, buf)) = ep_sp.active_view_buffer() else {
+                    return;
+                };
+                if buf.has_selection() {
+                    set_passage_spacing(&buf, &leading);
+                    view.grab_focus();
+                } else if let Some(f) = ep_sp.on_doc_spacing.borrow().as_ref() {
+                    f(leading.clone());
                 }
             });
         }
@@ -1028,6 +1062,31 @@ impl EditorPane {
             hr_btn.connect_clicked(move |_| {
                 if let Some((_v, buf)) = ep_hr.active_view_buffer() {
                     buf.insert_at_cursor("\n#line(length: 100%)\n");
+                }
+            });
+        }
+        {
+            let ep_sh = ep.clone();
+            scratch_hide_btn.connect_toggled(move |b| {
+                let hidden = b.is_active();
+                b.set_icon_name(if hidden {
+                    "view-conceal-symbolic"
+                } else {
+                    "view-reveal-symbolic"
+                });
+                let tip = if hidden {
+                    "Scratch notes are hidden in the preview — click to show them"
+                } else {
+                    "Hide scratch notes in the preview — they stay in your document"
+                };
+                b.set_tooltip_text(Some(tip));
+                b.update_property(&[gtk4::accessible::Property::Label(if hidden {
+                    "Show scratch notes in the preview"
+                } else {
+                    "Hide scratch notes in the preview"
+                })]);
+                if let Some(f) = ep_sh.on_scratch_visibility.borrow().as_ref() {
+                    f(hidden);
                 }
             });
         }
@@ -1761,6 +1820,20 @@ impl EditorPane {
 
     pub fn set_doc_size_label(&self, size: &str) {
         self.size_bar_label.set_text(size);
+    }
+
+    pub fn set_on_doc_spacing(&self, f: impl Fn(String) + 'static) {
+        *self.on_doc_spacing.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn set_doc_spacing_label(&self, spacing: &str) {
+        self.spacing_bar_label.set_text(spacing);
+    }
+
+    /// Called with `true` when the format bar's eye button hides scratch notes
+    /// in the preview, `false` when it shows them again.
+    pub fn set_on_scratch_visibility(&self, f: impl Fn(bool) + 'static) {
+        *self.on_scratch_visibility.borrow_mut() = Some(Box::new(f));
     }
 
     pub fn set_on_version_click(&self, f: impl Fn() + 'static) {

@@ -364,6 +364,38 @@ pub fn scratch_definition_at(text: &str) -> Option<usize> {
     Some(text[..byte].chars().count())
 }
 
+/// Line spacing for a passage of whole lines: wrapped in
+/// `#[#set par(leading: X, spacing: X)` … `]`, so it changes there and nowhere
+/// else. A passage already wrapped this way gets the new value instead, and is
+/// unwrapped when `leading` is the document's own spacing (`doc_leading`).
+pub fn passage_spacing(text: &str, leading: &str, doc_leading: Option<&str>) -> String {
+    const HEAD: &str = "#[#set par(leading: ";
+    let back_to_document = doc_leading == Some(leading);
+    let head = format!("{HEAD}{leading}, spacing: {leading})");
+    let (body, newline) = match text.strip_suffix('\n') {
+        Some(b) => (b, "\n"),
+        None => (text, ""),
+    };
+    if let Some((first, rest)) = body.split_once('\n') {
+        if first.starts_with(HEAD) {
+            if let Some(inner) = rest
+                .strip_suffix("\n]")
+                .or_else(|| (rest == "]").then_some(""))
+            {
+                return if back_to_document {
+                    format!("{inner}{newline}")
+                } else {
+                    format!("{head}\n{inner}\n]{newline}")
+                };
+            }
+        }
+    }
+    if back_to_document {
+        return text.to_string();
+    }
+    format!("{head}\n{body}\n]{newline}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -546,6 +578,53 @@ mod tests {
         assert_eq!(
             scratch_definition_at("#let scratch(..notes) = none\n"),
             None
+        );
+    }
+    #[test]
+    fn a_spaced_passage_really_is_spaced_on_the_page() {
+        let height = |doc: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("main.typ");
+            std::fs::write(&path, doc).unwrap();
+            let (pages, _, _) = crate::compiler::compile_to_rgba_pages(
+                &path,
+                1.0,
+                &std::collections::HashMap::new(),
+                &std::collections::HashMap::new(),
+                None,
+            )
+            .unwrap();
+            pages[0].height
+        };
+        let para = "Words and more words to wrap across several lines. ".repeat(12);
+        let doc = format!("#set page(height: auto, width: 300pt)\n{para}\n");
+        let spaced = passage_spacing(&format!("{para}\n"), "1.65em", Some("0.65em"));
+        let spaced_doc = format!("#set page(height: auto, width: 300pt)\n{spaced}");
+        assert!(height(&spaced_doc) > height(&doc) + 20);
+    }
+
+    #[test]
+    fn a_passage_gets_its_own_spacing_and_can_go_back() {
+        let wrapped = passage_spacing("One.\n\nTwo.", "1.65em", Some("0.65em"));
+        assert_eq!(
+            wrapped,
+            "#[#set par(leading: 1.65em, spacing: 1.65em)\nOne.\n\nTwo.\n]"
+        );
+        assert_eq!(
+            passage_spacing(&wrapped, "1.07em", Some("0.65em")),
+            "#[#set par(leading: 1.07em, spacing: 1.07em)\nOne.\n\nTwo.\n]"
+        );
+        assert_eq!(
+            passage_spacing(&wrapped, "0.65em", Some("0.65em")),
+            "One.\n\nTwo."
+        );
+        assert_eq!(
+            passage_spacing("One.\n", "0.65em", Some("0.65em")),
+            "One.\n"
+        );
+        assert_eq!(
+            passage_spacing("One.\n", "1.65em", None),
+            "#[#set par(leading: 1.65em, spacing: 1.65em)\nOne.\n]\n"
         );
     }
 }

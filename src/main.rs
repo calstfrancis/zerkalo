@@ -50,6 +50,7 @@ mod project;
 mod project_model;
 mod recover;
 mod resume;
+mod scratch_notes;
 mod search_helper;
 mod secret_store;
 mod session;

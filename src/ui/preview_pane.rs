@@ -102,6 +102,9 @@ pub struct PreviewPane {
     /// is actually reachable. See `compiler::ZerkaloWorld::new`'s `extra_root`.
     bib_path: Rc<RefCell<Option<PathBuf>>>,
     draft_mode: Rc<RefCell<bool>>,
+    /// Leave `#scratch` notes out of the preview (the format bar's eye button).
+    /// Only the preview: export and print still include them.
+    hide_scratch: Rc<Cell<bool>>,
     first_load: Rc<RefCell<bool>>,
     zoom_osd: Label,
     osd_timer: Rc<RefCell<Option<glib::SourceId>>>,
@@ -709,6 +712,7 @@ impl PreviewPane {
             cv_elements_path: Rc::new(RefCell::new(None)),
             bib_path: Rc::new(RefCell::new(None)),
             draft_mode: Rc::new(RefCell::new(false)),
+            hide_scratch: Rc::new(Cell::new(false)),
             first_load: Rc::new(RefCell::new(true)),
             zoom_osd,
             osd_timer: Rc::new(RefCell::new(None)),
@@ -956,6 +960,13 @@ impl PreviewPane {
             .iter()
             .map(|(p, t)| (p.clone(), t.clone()))
             .collect()
+    }
+
+    /// Shows or hides `#scratch` notes in the preview and recompiles.
+    pub fn set_hide_scratch(&self, hide: bool) {
+        if self.hide_scratch.replace(hide) != hide {
+            self.trigger_compile();
+        }
     }
 
     pub fn set_buffer_snapshot(&self, path: PathBuf, text: String) {
@@ -1356,6 +1367,12 @@ impl PreviewPane {
         let mut sys_inputs = std::collections::HashMap::new();
         if draft {
             sys_inputs.insert("draft".to_string(), "true".to_string());
+        }
+        if self.hide_scratch.get() {
+            sys_inputs.insert(
+                crate::scratch_notes::HIDE_INPUT.to_string(),
+                "true".to_string(),
+            );
         }
         if let Some((k, v)) = self.cv_data_sys_input() {
             sys_inputs.insert(k, v);

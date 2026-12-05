@@ -3,6 +3,17 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.70.0] "Clean Leading" — 2026-12-05 — Line spacing and a clean read
+
+### Added
+
+- **Line spacing on the format bar.** A "spacing" button beside font and size offers Single, 1.5 Lines and Double. With nothing selected it sets the whole document, editing the same `#set par` line as the document style dialog, so each shows the other's choice. With text selected it sets just those paragraphs, wrapping them in `#[#set par(…) …]`; choosing the document's own spacing for a wrapped passage unwraps it. One undo takes either back.
+- **Hide scratch notes in the preview.** An eye button beside the scratch-note pencil hides every `#scratch` note in the preview, so you can read the draft through without them, and shows them again on the next click. The document keeps its notes, and export and print still include them.
+
+### Fixed
+
+- **The format bar's size reads "11pt", not "11pt)",** for a document whose `#set text(…)` sets the size alone.
+
 ## [0.69.0] "Fair Copy" — 2026-12-05 — One print window for the Fond suite
 
 ### Changed

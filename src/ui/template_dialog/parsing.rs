@@ -140,6 +140,39 @@ pub fn set_template_font_size(content: &str, size: &str) -> Option<String> {
     replace_set_text_arg(content, "size", &value)
 }
 
+/// Sets the document's line spacing: `leading:` (and `spacing:`, which the
+/// templates keep equal to it) on the template block's `#set par` line, or a
+/// new `#set par` line at the end of the block if it has none. `None` if the
+/// document has no template block.
+pub fn set_template_spacing(content: &str, leading: &str) -> Option<String> {
+    let lines: Vec<&str> = content.lines().collect();
+    let (begin, end) = template_block_line_span(&lines)?;
+    // The last `#set par` wins in Typst, so that's the one worth editing.
+    let target = (begin..end).rev().find(|&i| {
+        let t = lines[i].trim();
+        t.starts_with("#set par(") && t.contains("leading:")
+    });
+    let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+    match target {
+        Some(i) => {
+            let mut line = replace_arg_value(lines[i], "leading", leading)?;
+            if line.contains("spacing:") {
+                line = replace_arg_value(&line, "spacing", leading)?;
+            }
+            out[i] = line;
+        }
+        None => out.insert(
+            end,
+            format!("#set par(leading: {leading}, spacing: {leading})"),
+        ),
+    }
+    let mut joined = out.join("\n");
+    if content.ends_with('\n') {
+        joined.push('\n');
+    }
+    Some(joined)
+}
+
 /// The line span of the `ZERKALO-TEMPLATE-BEGIN`…`-END` block, so edits stay
 /// inside the region Zerkalo generated and can't touch a `#set text` the user
 /// wrote in their own body.

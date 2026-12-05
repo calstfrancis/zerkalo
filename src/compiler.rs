@@ -492,6 +492,8 @@ struct ZerkaloWorld {
     external: std::collections::HashSet<PathBuf>,
     library: LazyHash<Library>,
     export: bool,
+    /// Leave `#scratch` notes out (the preview's "hide scratch notes").
+    hide_scratch: bool,
 }
 
 /// Bibliography file types a document may name by absolute path from outside
@@ -671,6 +673,7 @@ impl ZerkaloWorld {
             external,
             library,
             export,
+            hide_scratch: sys_inputs.contains_key(crate::scratch_notes::HIDE_INPUT),
         })
     }
 
@@ -744,6 +747,11 @@ impl typst::World for ZerkaloWorld {
         let source = |text: String| {
             let text = if user_file {
                 crate::apostrophes::fix(&text).unwrap_or(text)
+            } else {
+                text
+            };
+            let text = if user_file && self.hide_scratch {
+                crate::scratch_notes::hide(&text).unwrap_or(text)
             } else {
                 text
             };

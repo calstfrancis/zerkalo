@@ -410,6 +410,35 @@ impl AppWindow {
             });
         }
         {
+            let ep = editor_pane.clone();
+            let preview_for_spacing = preview_pane.clone();
+            let toast_for_spacing = toast_overlay.clone();
+            editor_pane.set_on_doc_spacing(move |leading| {
+                let edited = super::template_dialog::set_template_spacing(
+                    &ep.get_active_content().unwrap_or_default(),
+                    &leading,
+                );
+                let applied = apply_doc_font_edit(
+                    &ep,
+                    &preview_for_spacing,
+                    &toast_for_spacing,
+                    edited,
+                    |sc| sc.spacing = leading.clone(),
+                );
+                if applied {
+                    if let Some(content) = ep.get_active_content() {
+                        ep.set_doc_spacing_label(&super::template_dialog::spacing_label(&content));
+                    }
+                }
+            });
+        }
+        {
+            let preview_for_scratch = preview_pane.clone();
+            editor_pane.set_on_scratch_visibility(move |hidden| {
+                preview_for_scratch.set_hide_scratch(hidden);
+            });
+        }
+        {
             let win = window.clone();
             editor_pane.set_on_version_click(move || {
                 show_changelog(&win);
@@ -1245,6 +1274,8 @@ impl AppWindow {
             editor_pane_cv_switch.set_doc_size_label(
                 &super::template_dialog::parse_font_size(&content).unwrap_or_else(|| "size".into()),
             );
+            editor_pane_cv_switch
+                .set_doc_spacing_label(&super::template_dialog::spacing_label(&content));
         });
 
         // ── Modified / autosave indicator ──────────────────────────────────────
@@ -1386,6 +1417,7 @@ impl AppWindow {
             ep_for_open.set_doc_size_label(
                 &super::template_dialog::parse_font_size(&content).unwrap_or_else(|| "size".into()),
             );
+            ep_for_open.set_doc_spacing_label(&super::template_dialog::spacing_label(&content));
             let title = extract_doc_title(&content)
                 .or_else(|| {
                     path.file_name()

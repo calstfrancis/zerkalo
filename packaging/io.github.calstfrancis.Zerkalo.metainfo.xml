@@ -16,7 +16,8 @@
       <li>Multi-file tabs with modified indicator and inline compile-error dots</li>
       <li>Syntax highlighting, find and replace that ignores accents and line breaks with marks beside the scrollbar and the preview following the current match, project-wide find in files, auto-pair brackets — selecting text and typing an opening bracket or quote wraps the selection instead of replacing it</li>
       <li>Ctrl+B / Ctrl+I bold and italic formatting with toggle-off support</li>
-      <li>Scratch notes — notes to yourself beside a paragraph or section, printed small, grey and bulleted between two thin rules; Ctrl+Shift+N or the format bar's pencil turns a selection into a note and back, and one line hides them all for a final copy; they are left out of the word count</li>
+      <li>Line spacing on the format bar — Single, 1.5 Lines or Double for the whole document or just the selected paragraphs</li>
+      <li>Scratch notes — notes to yourself beside a paragraph or section, printed small, grey and bulleted between two thin rules; Ctrl+Shift+N or the format bar's pencil turns a selection into a note and back, and one line hides them all for a final copy; they are left out of the word count, and the eye beside the pencil hides them in the preview</li>
       <li>Writing helpers — lists continue on Enter and nest with Tab, paste a web address over selected text to make a link, Alt+Up / Alt+Down move lines, Alt+Shift+Right / Left select more or less, and matching *, _, $ and quotes are highlighted</li>
       <li>Inline completion — type # for a dim suggestion after the cursor previewing what will be inserted, with its signature and keys in the status bar; Tab accepts, and a compact ranked list joins in once the prefix narrows things down. Backed by bundled tinymist where available</li>
       <li>Citation and CV autocomplete — type @ or ! for the same inline suggestion over BibTeX keys and Skrizhal CV entries, even right after a word (claim@smith2020)</li>
@@ -90,6 +91,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.70.0" date="2026-12-05">
+      <description>
+        <p>0.70.0 "Clean Leading" — line spacing and a clean read. A new spacing button on the format bar, beside font and size, sets Single, 1.5 Lines or Double for the whole document, or for just the selected paragraphs. An eye button beside the scratch-note pencil hides every scratch note in the preview so you can read the draft through, while the document keeps them. The size button also no longer shows a stray bracket.</p>
+      </description>
+    </release>
     <release version="0.69.0" date="2026-12-05">
       <description>
         <p>0.69.0 "Fair Copy" — printing through the Fond suite's own print window. A preview of every sheet you can step through, the printer, copies, two-sided and black and white, one, two or four pages a sheet or a booklet, Save as PDF, and the system's print dialog one click away. Text stays vector, and the quick setups and the document's own paper are kept.</p>

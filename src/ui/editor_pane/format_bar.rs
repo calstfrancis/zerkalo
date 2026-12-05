@@ -11,6 +11,7 @@ pub(super) struct FormatBar {
     pub(super) pb_btn: Button,
     pub(super) hr_btn: Button,
     pub(super) scratch_btn: Button,
+    pub(super) scratch_hide_btn: ToggleButton,
     pub(super) line_numbers_btn: ToggleButton,
     pub(super) table_popover: Popover,
     pub(super) selected_rows: Rc<std::cell::Cell<i32>>,
@@ -30,6 +31,9 @@ pub(super) struct FormatBar {
     pub(super) size_popover: Popover,
     pub(super) size_buttons: Vec<(String, Button)>,
     pub(super) size_bar_label: Label,
+    pub(super) spacing_popover: Popover,
+    pub(super) spacing_buttons: Vec<(String, Button)>,
+    pub(super) spacing_bar_label: Label,
     pub(super) format_bar_container: GtkBox,
 }
 
@@ -111,6 +115,18 @@ pub(super) fn build_format_bar() -> FormatBar {
     ));
     scratch_btn.update_property(&[gtk4::accessible::Property::Label("Scratch note")]);
     format_bar.append(&scratch_btn);
+
+    // Preview only: the notes stay in the document, and export and print keep them.
+    let scratch_hide_btn = ToggleButton::new();
+    scratch_hide_btn.set_icon_name("view-reveal-symbolic");
+    scratch_hide_btn.add_css_class("flat");
+    scratch_hide_btn.set_tooltip_text(Some(
+        "Hide scratch notes in the preview — they stay in your document",
+    ));
+    scratch_hide_btn.update_property(&[gtk4::accessible::Property::Label(
+        "Hide scratch notes in the preview",
+    )]);
+    format_bar.append(&scratch_hide_btn);
 
     let fb_sep3 = Separator::new(Orientation::Vertical);
     fb_sep3.set_margin_top(6);
@@ -449,6 +465,64 @@ pub(super) fn build_format_bar() -> FormatBar {
     }
     format_bar.append(&size_bar_btn);
 
+    // ── Line spacing dropdown (right-aligned) ─────────────────────────────
+    // The same three choices as the document style dialog, so each reads the
+    // other's setting back.
+    let spacing_popover = Popover::new();
+    let spacing_popover_box = GtkBox::new(Orientation::Vertical, 2);
+    spacing_popover_box.set_margin_top(4);
+    spacing_popover_box.set_margin_bottom(4);
+    spacing_popover_box.set_margin_start(4);
+    spacing_popover_box.set_margin_end(4);
+    let spacing_hint = Label::new(Some(
+        "Whole document — or, with text selected,\njust those paragraphs",
+    ));
+    spacing_hint.add_css_class("dim-label");
+    spacing_hint.add_css_class("caption");
+    spacing_hint.set_halign(gtk4::Align::Start);
+    spacing_hint.set_margin_start(6);
+    spacing_hint.set_margin_bottom(2);
+    spacing_popover_box.append(&spacing_hint);
+    let mut spacing_buttons: Vec<(String, Button)> = Vec::new();
+    for (name, leading) in crate::ui::template_dialog::SPACING_OPTIONS {
+        let row = Button::with_label(name);
+        row.add_css_class("flat");
+        row.set_halign(gtk4::Align::Fill);
+        if let Some(l) = row.child().and_downcast::<Label>() {
+            l.set_halign(gtk4::Align::Start);
+        }
+        spacing_popover_box.append(&row);
+        spacing_buttons.push((leading.to_string(), row));
+    }
+    spacing_popover.set_child(Some(&spacing_popover_box));
+    spacing_popover.set_autohide(true);
+
+    let spacing_bar_label = Label::new(Some("spacing"));
+    spacing_bar_label.add_css_class("dim-label");
+    spacing_bar_label.add_css_class("caption");
+    let spacing_bar_btn = Button::new();
+    spacing_bar_btn.set_child(Some(&spacing_bar_label));
+    spacing_bar_btn.add_css_class("flat");
+    spacing_bar_btn.set_tooltip_text(Some(
+        "Line spacing — the whole document, or the selected paragraphs",
+    ));
+    spacing_bar_btn.update_property(&[gtk4::accessible::Property::Label("Line spacing")]);
+    spacing_bar_btn.set_margin_start(2);
+    {
+        let sp = spacing_popover.clone();
+        let sb = spacing_bar_btn.clone();
+        spacing_bar_btn.connect_clicked(move |_| {
+            sp.set_parent(&sb);
+            if sp.is_visible() {
+                sp.popdown();
+            } else {
+                sp.popup();
+                sp.grab_focus();
+            }
+        });
+    }
+    format_bar.append(&spacing_bar_btn);
+
     // ── Overflow menu ─────────────────────────────────────────────────────
     // The bar above can't shrink below the combined minimum width of every
     // button it holds, which used to force the editor pane to overflow
@@ -522,6 +596,11 @@ pub(super) fn build_format_bar() -> FormatBar {
     let overflow_groups: Rc<Vec<OverflowGroup>> = Rc::new(vec![
         OverflowGroup {
             lead_separator: None,
+            controls: vec![spacing_bar_btn.clone().upcast()],
+            zone_b: true,
+        },
+        OverflowGroup {
+            lead_separator: None,
             controls: vec![size_bar_btn.clone().upcast()],
             zone_b: true,
         },
@@ -556,6 +635,7 @@ pub(super) fn build_format_bar() -> FormatBar {
                 pb_btn.clone().upcast(),
                 hr_btn.clone().upcast(),
                 scratch_btn.clone().upcast(),
+                scratch_hide_btn.clone().upcast(),
             ],
             zone_b: false,
         },
@@ -581,7 +661,7 @@ pub(super) fn build_format_bar() -> FormatBar {
     let zone_a_anchor_stack: Rc<RefCell<Vec<gtk4::Widget>>> = Rc::new(RefCell::new(vec![
         italic_btn.clone().upcast(),
         h3_btn.clone().upcast(),
-        scratch_btn.clone().upcast(),
+        scratch_hide_btn.clone().upcast(),
         line_numbers_btn.clone().upcast(),
         table_btn.clone().upcast(),
         figure_btn.clone().upcast(),
@@ -591,6 +671,7 @@ pub(super) fn build_format_bar() -> FormatBar {
         fb_spacer.clone().upcast(),
         font_bar_btn.clone().upcast(),
         size_bar_btn.clone().upcast(),
+        spacing_bar_btn.clone().upcast(),
     ]));
     let zone_a_base: gtk4::Widget = italic_btn.clone().upcast();
     let zone_b_base: gtk4::Widget = fb_spacer.clone().upcast();
@@ -675,7 +756,12 @@ pub(super) fn build_format_bar() -> FormatBar {
     // picks "the last added breakpoint whose condition matches", so at any
     // given width the narrowest still-matching one — i.e. the deepest
     // applicable collapse stage — always wins.
-    const OVERFLOW_THRESHOLDS: &[f64] = &[760.0, 700.0, 650.0, 600.0, 550.0, 480.0, 420.0, 360.0];
+    // Each stage still clears the controls left in the bar after it: the
+    // spacing button (~60px) goes first, and the eye button (~35px) sits in
+    // the page-break group, so every earlier threshold moved up by that much.
+    const OVERFLOW_THRESHOLDS: &[f64] = &[
+        860.0, 800.0, 740.0, 690.0, 640.0, 590.0, 520.0, 460.0, 360.0,
+    ];
     for (i, px) in OVERFLOW_THRESHOLDS.iter().enumerate() {
         let condition = adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
@@ -706,6 +792,7 @@ pub(super) fn build_format_bar() -> FormatBar {
         pb_btn,
         hr_btn,
         scratch_btn,
+        scratch_hide_btn,
         line_numbers_btn,
         table_popover,
         selected_rows,
@@ -725,6 +812,9 @@ pub(super) fn build_format_bar() -> FormatBar {
         size_popover,
         size_buttons,
         size_bar_label,
+        spacing_popover,
+        spacing_buttons,
+        spacing_bar_label,
         format_bar_container,
     }
 }
@@ -771,6 +861,39 @@ pub(super) fn toggle_scratch_in(buf: &Buffer) {
     buf.select_range(
         &buf.iter_at_offset(start_off + sel_s as i32),
         &buf.iter_at_offset(start_off + sel_e as i32),
+    );
+    buf.end_user_action();
+}
+
+/// Line spacing for the selected paragraphs: the selection grows to whole
+/// lines, then [`passage_spacing`](crate::ui::text_ops::passage_spacing) wraps
+/// or rewraps it. One undo takes it back.
+pub(super) fn set_passage_spacing(buf: &Buffer, leading: &str) {
+    let Some((mut s, mut e)) = buf.selection_bounds() else {
+        return;
+    };
+    s.set_line_offset(0);
+    if e.starts_line() && e.offset() > s.offset() {
+        e.backward_char();
+    }
+    if !e.ends_line() {
+        e.forward_to_line_end();
+    }
+    let text = buf.text(&s, &e, false).to_string();
+    let whole = buf.text(&buf.start_iter(), &buf.end_iter(), false);
+    let doc_leading = crate::ui::template_dialog::parse_spacing(&whole);
+    let replacement = crate::ui::text_ops::passage_spacing(&text, leading, doc_leading.as_deref());
+    if replacement == text {
+        return;
+    }
+    let start = s.offset();
+    buf.begin_user_action();
+    buf.delete(&mut s, &mut e);
+    let mut ins = buf.iter_at_offset(start);
+    buf.insert(&mut ins, &replacement);
+    buf.select_range(
+        &buf.iter_at_offset(start),
+        &buf.iter_at_offset(start + replacement.chars().count() as i32),
     );
     buf.end_user_action();
 }

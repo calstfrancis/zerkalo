@@ -1,15 +1,13 @@
-<!-- zerkalo-release: 0.69.0 -->
+<!-- zerkalo-release: 0.70.0 -->
 ### What's new
 
-One print window for the Fond suite.
+Line spacing and a clean read.
 
-**A print window with a preview.** Ctrl+P now opens the same print window Pereplyot and Sputnik use. It shows every sheet as it will come out, with arrows (or Page Up and Page Down) to step through them, and has the printer, copies, one- or two-sided and black and white, and one, two or four pages to a sheet or a booklet to fold. Proof, final and booklet quick setups and the document's own paper size are kept. Print goes straight to the printer.
+**Line spacing on the format bar.** A new "spacing" button beside font and size offers Single, 1.5 Lines and Double. With nothing selected it sets the whole document, the same setting the document style dialog changes, so the two always agree. Select some paragraphs first and only those change: handy for a block quotation or an appendix that should sit tighter than the rest. Choose the document's own spacing for that passage again and it goes back to normal. One undo takes either change back.
 
-**Save as PDF, and the system dialog.** Save as PDF puts exactly what the preview shows into a file, and the arrow beside Print opens the system's print dialog for anything else. In a narrow window the preview sits above the settings.
+**Read your draft without your notes.** An eye button beside the scratch-note pencil hides every scratch note in the preview, so you can read the piece through the way a reader will. Click it again and they're back. Your notes stay in the document the whole time, and export and print still include them.
 
-**Text stays text.** Where nothing needs repainting, the PDF is sent or saved with its text as text, so printing stays sharp at the printer's own resolution.
-
-Print settings start afresh once, as they're now kept by the shared window.
+**Small fix.** The size button on the format bar no longer shows a stray bracket ("11pt)") for documents that set only the text size.
 
 ---
 
