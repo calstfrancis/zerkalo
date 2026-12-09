@@ -362,6 +362,27 @@ pub fn rem_definition_at(text: &str) -> Option<usize> {
     definition_at(text, "rem")
 }
 
+/// The `#rem` definition 0.71.0 wrote into documents, which printed only
+/// CITATION NEEDED and dropped the note inside the brackets.
+const REM_HELPER_0_71_0: &str = "\
+// #rem: marks a claim that still needs a source with CITATION NEEDED, bold on yellow.
+//   Rome was founded in 753 BC #rem[]
+//   #rem[Livy, book 1?]   (what you put inside is a note to yourself; it never prints)
+#let rem(..note) = highlight(fill: rgb(\"#ffe14d\"), text(weight: \"bold\", fill: black)[CITATION NEEDED])";
+
+/// Where a document holds the 0.71.0 `#rem` definition, as a char range to
+/// replace with the current one: the whole block with its comment when that is
+/// untouched, else the `#let` line alone. `None` when it isn't there.
+pub fn outdated_rem_definition(text: &str) -> Option<(usize, usize)> {
+    let old_let = REM_HELPER_0_71_0.lines().last()?;
+    let (start, len) = match text.find(REM_HELPER_0_71_0) {
+        Some(p) => (p, REM_HELPER_0_71_0.len()),
+        None => (text.find(old_let)?, old_let.len()),
+    };
+    let s = text[..start].chars().count();
+    Some((s, s + text[start..start + len].chars().count()))
+}
+
 /// What the citation-needed button types: `#rem[]`, with a space first when it
 /// would otherwise run straight on from the word before it.
 pub fn rem_marker(before: Option<char>) -> &'static str {
@@ -595,6 +616,24 @@ mod tests {
         let doc = "#let scratch(..notes) = {}\n// ZERKALO-TEMPLATE-END\nText";
         assert_eq!(rem_definition_at(doc), Some(27));
         assert_eq!(rem_definition_at("#let rem(..note) = none\n"), None);
+    }
+
+    #[test]
+    fn the_0_71_0_citation_marker_is_found_for_updating() {
+        let doc = format!("é\n{REM_HELPER_0_71_0}\n// ZERKALO-TEMPLATE-END\n");
+        assert_eq!(
+            outdated_rem_definition(&doc),
+            Some((2, 2 + REM_HELPER_0_71_0.chars().count()))
+        );
+        let old_let = REM_HELPER_0_71_0.lines().last().unwrap();
+        let edited = format!("// my own comment\n{old_let}\n");
+        assert_eq!(
+            outdated_rem_definition(&edited),
+            Some((18, 18 + old_let.len()))
+        );
+        let current = crate::ui::template_dialog::REM_HELPER;
+        assert_eq!(outdated_rem_definition(current), None);
+        assert_eq!(outdated_rem_definition("#let rem(..note) = none\n"), None);
     }
 
     #[test]

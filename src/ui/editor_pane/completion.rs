@@ -28,7 +28,7 @@ pub(super) const ACADEMIC_SNIPPETS: &[(&str, &str, &str, &str)] = &[
      "Notes to yourself — small, grey and bulleted between two rules (Ctrl+Shift+N)",
      "#scratch[Note to self]"),
     ("rem", "Citation needed",
-     "CITATION NEEDED in bold on yellow, where a claim still needs a source (Ctrl+Shift+C)",
+     "CITATION NEEDED in bold on yellow, where a claim still needs a source; a note in the brackets prints after it (Ctrl+Shift+C)",
      "#rem[]"),
     ("outline", "Table of contents",
      "Auto-generated table of contents (headings up to depth 3)",

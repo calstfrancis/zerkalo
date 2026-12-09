@@ -132,7 +132,7 @@ pub(super) fn build_format_bar() -> FormatBar {
     let rem_btn = Button::from_icon_name("dialog-question-symbolic");
     rem_btn.add_css_class("flat");
     rem_btn.set_tooltip_text(Some(
-        "Citation needed — marks the spot with CITATION NEEDED in bold on yellow  (#rem[], Ctrl+Shift+C)",
+        "Citation needed — marks the spot with CITATION NEEDED in bold on yellow, plus any note you put in the brackets  (#rem[], Ctrl+Shift+C)",
     ));
     rem_btn.update_property(&[gtk4::accessible::Property::Label("Citation needed")]);
     format_bar.append(&rem_btn);
@@ -886,7 +886,16 @@ pub(super) fn insert_rem_in(buf: &Buffer) {
     };
     buf.begin_user_action();
     let whole = buf.text(&buf.start_iter(), &buf.end_iter(), false);
-    if let Some(def_at) = crate::ui::text_ops::rem_definition_at(&whole) {
+    if let Some((s, e)) = crate::ui::text_ops::outdated_rem_definition(&whole) {
+        // A 0.71.0 document: swap in the definition that prints the note.
+        let current = crate::ui::template_dialog::REM_HELPER.trim_end();
+        let (mut si, mut ei) = (buf.iter_at_offset(s as i32), buf.iter_at_offset(e as i32));
+        buf.delete(&mut si, &mut ei);
+        buf.insert(&mut si, current);
+        if e as i32 <= at {
+            at += current.chars().count() as i32 - (e - s) as i32;
+        }
+    } else if let Some(def_at) = crate::ui::text_ops::rem_definition_at(&whole) {
         let definition = format!("{}\n", crate::ui::template_dialog::REM_HELPER.trim_end());
         let mut ins = buf.iter_at_offset(def_at as i32);
         buf.insert(&mut ins, &definition);

@@ -3,6 +3,12 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.71.1] "Pencilled Note" — 2026-12-09 — The citation-needed note shows
+
+### Changed
+
+- **`#rem` prints its note.** What you put inside the brackets now shows after the marker in brackets, still bold on the yellow highlight: `#rem[Livy, book 1?]` reads **CITATION NEEDED (Livy, book 1?)**. An empty `#rem[]` still reads just **CITATION NEEDED**. A document made with 0.71.0 gets the new definition in place of the old one the next time you press the question mark or `Ctrl+Shift+C`, in the same undo step. The note is still left out of the word count.
+
 ## [0.71.0] "Yellow Flag" — 2026-12-05 — Citation needed
 
 ### Added
