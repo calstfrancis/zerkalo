@@ -1,11 +1,13 @@
-<!-- zerkalo-release: 0.71.1 -->
+<!-- zerkalo-release: 0.72.0 -->
 ### What's new
 
-The citation-needed note shows.
+Hide every citation-needed marker at once.
 
-**Your note now prints beside CITATION NEEDED.** Whatever you type inside the brackets of a `#rem` marker now shows after it in brackets, still in bold on the yellow highlight, so `#rem[Livy, book 1?]` reads **CITATION NEEDED (Livy, book 1?)** in the preview and the PDF. That way the hint about where the source might be is right there when you read the draft back. An empty `#rem[]` still shows just **CITATION NEEDED**, and the notes still don't count towards your word count.
+**A clean copy, with one switch.** The **CITATION NEEDED** markers are meant to stand out while you draft, but sometimes you want to see or print the piece without them: to read it through as a reader would, or to send a draft to someone before every source is found. New documents now have a `#let rem-hidden = false` line in their setup, right beside the `#rem` definition. Change `false` to `true` and every marker disappears from the preview, the PDF and print. Change it back and they all return.
 
-New documents have the updated marker built in. A document made with 0.71.0 gets it the next time you press the question-mark button or `Ctrl+Shift+C`, in the same undo step.
+The sentences close up around the hidden markers, so `founded #rem[].` reads "founded." and not "founded .", and words on either side of a marker keep a single space between them. Your markers and the notes inside them stay in the document the whole time; only the printed page changes.
+
+Documents made before this release don't have the switch.
 
 ---
 

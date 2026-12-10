@@ -263,3 +263,43 @@ fn spell_check_sees_only_the_writing_in_a_new_document() {
     );
     assert!(words(BodyKind::Cv).is_empty(), "{:?}", words(BodyKind::Cv));
 }
+
+#[test]
+fn hidden_citation_markers_leave_the_page_as_if_they_were_not_there() {
+    let render = |doc: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.typ");
+        std::fs::write(&path, doc).unwrap();
+        let (pages, _, _) = crate::compiler::compile_to_rgba_pages(
+            &path,
+            1.0,
+            &Default::default(),
+            &Default::default(),
+            None,
+        )
+        .unwrap();
+        pages.into_iter().map(|p| p.rgba).collect::<Vec<_>>()
+    };
+    let hidden = REM_HELPER.replacen("#let rem-hidden = false", "#let rem-hidden = true", 1);
+    assert_ne!(hidden, REM_HELPER);
+    for (marked, clean) in [
+        (
+            "Rome was founded #rem[]. Next\n",
+            "Rome was founded. Next\n",
+        ),
+        ("Next #rem[Livy?] words\n", "Next words\n"),
+        ("(753 BC #rem[]), then\n", "(753 BC), then\n"),
+        ("then#rem[] more\n", "then more\n"),
+        ("and “quoted #rem[]”.\n", "and “quoted”.\n"),
+        ("#rem[] Start.\n", "Start.\n"),
+        ("_end #rem[]_ and\n", "_end_ and\n"),
+    ] {
+        let plain = render(&format!("{REM_HELPER}\n{clean}"));
+        assert_ne!(
+            render(&format!("{REM_HELPER}\n{marked}")),
+            plain,
+            "{marked:?}"
+        );
+        assert_eq!(render(&format!("{hidden}\n{marked}")), plain, "{marked:?}");
+    }
+}

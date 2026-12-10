@@ -3,6 +3,12 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.72.0] "Folded Flag" — 2026-12-10 — Hide every citation-needed marker at once
+
+### Added
+
+- **Hide every citation-needed marker at once.** New documents' setup has a `#let rem-hidden = false` line next to the `#rem` definition; change it to `true` and every marker disappears from the preview, the PDF and print, with the sentence closing up around it, so `founded #rem[].` reads "founded." rather than "founded .". Change it back to see them again. Documents made before this don't have the switch.
+
 ## [0.71.1] "Pencilled Note" — 2026-12-09 — The citation-needed note shows
 
 ### Changed
