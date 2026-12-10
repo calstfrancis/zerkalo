@@ -1,7 +1,16 @@
-//! Hiding `#scratch` notes from the preview without touching the document.
+//! Hiding `#scratch` notes and `#rubric` instructions from the preview without
+//! touching the document.
 
 /// The `sys.inputs` key that asks a compile to leave scratch notes out.
 pub const HIDE_INPUT: &str = "zerkalo-hide-scratch";
+
+/// The `sys.inputs` key that asks a compile to leave rubrics out.
+pub const HIDE_RUBRICS_INPUT: &str = "zerkalo-hide-rubrics";
+
+/// Like [`hide`], for the `#rubric` definition.
+pub fn hide_rubrics(text: &str) -> Option<String> {
+    hide_definition(text, "rubric")
+}
 
 /// `text` with its `#scratch` definition made to print nothing, or `None` if
 /// it has no definition in the shape Zerkalo writes (`#let scratch(..) = {`).
@@ -10,7 +19,12 @@ pub const HIDE_INPUT: &str = "zerkalo-hide-scratch";
 /// the editor's text: the preview's click-to-source and error locations stay
 /// right while notes are hidden.
 pub fn hide(text: &str) -> Option<String> {
-    const HIDDEN: &str = "#let scratch(..n)=if 0>1{";
+    hide_definition(text, "scratch")
+}
+
+fn hide_definition(text: &str, name: &str) -> Option<String> {
+    let hidden = format!("#let {name}(..n)=if 0>1{{");
+    let head = format!("#let {name}(");
     let mut changed = false;
     let lines: Vec<String> = text
         .split('\n')
@@ -18,14 +32,14 @@ pub fn hide(text: &str) -> Option<String> {
             let body = line.trim_end_matches('\r');
             let indent = body.len() - body.trim_start().len();
             let t = body.trim();
-            let shape = t.starts_with("#let scratch(") && t.ends_with('{') && t.contains('=');
-            if !shape || !body.is_ascii() || body.len() - indent < HIDDEN.len() {
+            let shape = t.starts_with(&head) && t.ends_with('{') && t.contains('=');
+            if !shape || !body.is_ascii() || body.len() - indent < hidden.len() {
                 return line.to_string();
             }
             changed = true;
-            let pad = body.len() - indent - HIDDEN.len();
+            let pad = body.len() - indent - hidden.len();
             format!(
-                "{}{HIDDEN}{}{}",
+                "{}{hidden}{}{}",
                 &body[..indent],
                 " ".repeat(pad),
                 &line[body.len()..]

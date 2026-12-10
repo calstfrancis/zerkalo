@@ -1073,7 +1073,7 @@ dependencies = [
 [[package]]
 name = "fond-print"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=d328f1e1f4ca32633e259acce5a4a1e9648ebc3f#d328f1e1f4ca32633e259acce5a4a1e9648ebc3f"
+source = "git+https://github.com/calstfrancis/fond-core?rev=4a8581634560eed15fccc00ef7f0ff9f21beaf43#4a8581634560eed15fccc00ef7f0ff9f21beaf43"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -1086,7 +1086,7 @@ dependencies = [
 [[package]]
 name = "fond-status"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=d328f1e1f4ca32633e259acce5a4a1e9648ebc3f#d328f1e1f4ca32633e259acce5a4a1e9648ebc3f"
+source = "git+https://github.com/calstfrancis/fond-core?rev=4a8581634560eed15fccc00ef7f0ff9f21beaf43#4a8581634560eed15fccc00ef7f0ff9f21beaf43"
 dependencies = [
  "serde",
  "serde_json",
@@ -5894,7 +5894,7 @@ dependencies = [
 
 [[package]]
 name = "zerkalo"
-version = "0.72.0"
+version = "0.73.0"
 dependencies = [
  "ashpd",
  "base64",

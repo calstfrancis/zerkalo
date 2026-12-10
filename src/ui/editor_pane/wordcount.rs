@@ -197,6 +197,15 @@ pub(super) fn section_word_count_for_line(
 
 /// Shows the "citations in count" toggle only for a document whose style
 /// prints parenthetical citations, bold while they count.
+/// Shows the "rubrics" toggle only for a document that defines `#rubric`.
+pub(super) fn sync_rubric_toggle(btn: &Button, label: &Label, text: &str, hidden: bool) {
+    let applies = crate::ui::template_dialog::defines_rubric(text);
+    btn.set_visible(applies);
+    if applies {
+        set_status_toggle(btn, label, "rubrics", !hidden);
+    }
+}
+
 pub(super) fn sync_cite_toggle(
     btn: &Button,
     label: &Label,
@@ -308,6 +317,9 @@ impl EditorPane {
         ));
         let cite_btn_for_change = self.cite_count_btn.clone();
         let cite_label_for_change = self.cite_count_label.clone();
+        let rubrics_btn_for_change = self.rubrics_btn.clone();
+        let rubrics_label_for_change = self.rubrics_label.clone();
+        let rubrics_hidden_for_change = self.rubrics_hidden.clone();
         // SourceId-based debounce timers. Each keystroke cancels the previous
         // pending timer before scheduling a new one, so timers never accumulate
         // in the event loop regardless of typing speed.
@@ -369,6 +381,9 @@ impl EditorPane {
                 let counted2 = cites_were_counted.clone();
                 let cite_btn2 = cite_btn_for_change.clone();
                 let cite_label2 = cite_label_for_change.clone();
+                let rubrics_btn2 = rubrics_btn_for_change.clone();
+                let rubrics_label2 = rubrics_label_for_change.clone();
+                let rubrics_hidden2 = rubrics_hidden_for_change.clone();
                 *wc_timer.borrow_mut() = Some(glib::timeout_add_local_once(
                     Duration::from_millis(300),
                     move || {
@@ -378,6 +393,12 @@ impl EditorPane {
                         let root = root2.borrow().clone();
                         let cites = cites_for(&text, &path2, root.as_deref());
                         sync_cite_toggle(&cite_btn2, &cite_label2, &text, &path2, root.as_deref());
+                        sync_rubric_toggle(
+                            &rubrics_btn2,
+                            &rubrics_label2,
+                            &text,
+                            rubrics_hidden2.get(),
+                        );
                         // Switching the toggle moves every count at once; shift the
                         // session's starting point by the same amount so "+N words"
                         // keeps reporting what was typed, not the citations.

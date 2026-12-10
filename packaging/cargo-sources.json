@@ -8,8 +8,8 @@
     {
         "type": "git",
         "url": "https://github.com/calstfrancis/fond-core",
-        "commit": "d328f1e1f4ca32633e259acce5a4a1e9648ebc3f",
-        "dest": "flatpak-cargo/git/fond-core-d328f1e"
+        "commit": "4a8581634560eed15fccc00ef7f0ff9f21beaf43",
+        "dest": "flatpak-cargo/git/fond-core-4a85816"
     },
     {
         "type": "git",
@@ -1557,7 +1557,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-d328f1e/crates/fond-print\" \"cargo/vendor/fond-print\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-4a85816/crates/fond-print\" \"cargo/vendor/fond-print\""
         ]
     },
     {
@@ -1575,7 +1575,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-d328f1e/crates/fond-status\" \"cargo/vendor/fond-status\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-4a85816/crates/fond-status\" \"cargo/vendor/fond-status\""
         ]
     },
     {
@@ -7608,7 +7608,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/calstfrancis/fond-core\"]\ngit = \"https://github.com/calstfrancis/fond-core\"\nreplace-with = \"vendored-sources\"\nrev = \"d328f1e1f4ca32633e259acce5a4a1e9648ebc3f\"\n\n[source.\"https://github.com/calstfrancis/kartoteka\"]\ngit = \"https://github.com/calstfrancis/kartoteka\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.25.0\"\n\n[source.\"https://github.com/calstfrancis/skrizhal\"]\ngit = \"https://github.com/calstfrancis/skrizhal\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.4.0\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/calstfrancis/fond-core\"]\ngit = \"https://github.com/calstfrancis/fond-core\"\nreplace-with = \"vendored-sources\"\nrev = \"4a8581634560eed15fccc00ef7f0ff9f21beaf43\"\n\n[source.\"https://github.com/calstfrancis/kartoteka\"]\ngit = \"https://github.com/calstfrancis/kartoteka\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.25.0\"\n\n[source.\"https://github.com/calstfrancis/skrizhal\"]\ngit = \"https://github.com/calstfrancis/skrizhal\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.4.0\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

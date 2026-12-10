@@ -494,6 +494,7 @@ struct ZerkaloWorld {
     export: bool,
     /// Leave `#scratch` notes out (the preview's "hide scratch notes").
     hide_scratch: bool,
+    hide_rubrics: bool,
 }
 
 /// Bibliography file types a document may name by absolute path from outside
@@ -674,6 +675,7 @@ impl ZerkaloWorld {
             library,
             export,
             hide_scratch: sys_inputs.contains_key(crate::scratch_notes::HIDE_INPUT),
+            hide_rubrics: sys_inputs.contains_key(crate::scratch_notes::HIDE_RUBRICS_INPUT),
         })
     }
 
@@ -752,6 +754,11 @@ impl typst::World for ZerkaloWorld {
             };
             let text = if user_file && self.hide_scratch {
                 crate::scratch_notes::hide(&text).unwrap_or(text)
+            } else {
+                text
+            };
+            let text = if user_file && self.hide_rubrics {
+                crate::scratch_notes::hide_rubrics(&text).unwrap_or(text)
             } else {
                 text
             };
@@ -973,6 +980,14 @@ pub fn compile_to_pdf_bytes(
     pdf_bytes_from_document(&doc)
 }
 
+/// Marks a compile as HTML-bound, so templates can lay out without `place`
+/// (the hanging `#rubric` mark).
+fn html_inputs(sys_inputs: &HashMap<String, String>) -> HashMap<String, String> {
+    let mut inputs = sys_inputs.clone();
+    inputs.insert("zerkalo-html".to_string(), "true".to_string());
+    inputs
+}
+
 /// Compile `root_file` in-process to a standalone HTML string — no pandoc.
 ///
 /// Typst's own HTML export (`typst_html`) is registered into the same
@@ -990,6 +1005,7 @@ pub fn compile_to_html(
     sys_inputs: &HashMap<String, String>,
     extra_root: Option<&Path>,
 ) -> Result<String, String> {
+    let sys_inputs = &html_inputs(sys_inputs);
     let world = ZerkaloWorld::new(root_file, overrides.clone(), sys_inputs, extra_root)?;
     let (doc, _warnings) = finish::<typst_html::HtmlDocument>(&world, typst::compile(&world))?;
     typst_html::html(&doc, &typst_html::HtmlOptions { pretty: true })
@@ -1005,6 +1021,7 @@ pub fn compile_to_html_for_export(
     sys_inputs: &HashMap<String, String>,
     extra_root: Option<&Path>,
 ) -> Result<String, String> {
+    let sys_inputs = &html_inputs(sys_inputs);
     let world =
         ZerkaloWorld::with_mode(root_file, overrides.clone(), sys_inputs, extra_root, true)?;
     let (doc, _warnings) = finish::<typst_html::HtmlDocument>(&world, typst::compile(&world))?;

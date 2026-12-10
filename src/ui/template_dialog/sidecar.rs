@@ -122,6 +122,7 @@ pub fn build_sidecar(t: &TemplateSettings) -> SidecarSettings {
             .map(|p| p.to_string_lossy().into_owned()),
         title_page_enabled: t.include_title_page,
         bibliography_enabled: t.include_bibliography,
+        rubrics: t.include_rubrics,
         body_kind: match t.body_kind {
             BodyKind::Book => "book".into(),
             BodyKind::Cv => "cv".into(),
@@ -200,6 +201,7 @@ pub fn sidecar_to_settings(sc: &SidecarSettings) -> TemplateSettings {
         bib_path: sc.bib_path.as_ref().map(std::path::PathBuf::from),
         include_title_page: sc.title_page_enabled,
         include_bibliography: sc.bibliography_enabled,
+        include_rubrics: sc.rubrics,
     }
 }
 
@@ -404,6 +406,16 @@ pub fn apply_body_splice_reporting(existing: &str, fresh: &str) -> (String, Spli
             } else {
                 fresh[..fresh_p].to_string()
             };
+            // Rubrics switched off (or never on) in a document whose body still
+            // uses them: keep the definition, or the body stops compiling.
+            let fresh_preamble = if uses_rubric(old_body)
+                && !defines_rubric(old_body)
+                && !defines_rubric(&fresh_preamble)
+            {
+                inject_before_template_end(&fresh_preamble, RUBRIC_HELPER)
+            } else {
+                fresh_preamble
+            };
 
             // Guard against producing a document that can't compile: a preserved
             // body that still calls #section(...)/#cv-section(...) needs a CV
@@ -483,6 +495,30 @@ pub fn apply_body_splice_reporting(existing: &str, fresh: &str) -> (String, Spli
         // generation bug — every generator emits one).
         (None, _) => (fresh.to_string(), SpliceOutcome::WholeDocumentReplaced),
     }
+}
+
+/// Whether `text` defines the `#rubric` helper.
+pub(crate) fn defines_rubric(text: &str) -> bool {
+    text.lines().any(|l| {
+        l.trim_start().starts_with("#let rubric(") || l.trim_start().starts_with("#let rubric =")
+    })
+}
+
+/// Whether `text` calls `#rubric`.
+pub(crate) fn uses_rubric(text: &str) -> bool {
+    text.contains("#rubric[") || text.contains("#rubric(")
+}
+
+fn inject_before_template_end(preamble: &str, helper: &str) -> String {
+    let Some(end_pos) = preamble.find(TEMPLATE_END) else {
+        return preamble.to_string();
+    };
+    format!(
+        "{}{}\n{}",
+        &preamble[..end_pos],
+        helper.trim_end(),
+        &preamble[end_pos..]
+    )
 }
 
 /// Re-inserts the pre-Skrizhal `#job`/`#edu`/`#skill`/`#award`/`#presentation`

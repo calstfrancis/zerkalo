@@ -283,6 +283,10 @@ pub struct EditorPane {
     on_doc_font_size: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
     on_doc_spacing: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
     on_scratch_visibility: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
+    rubrics_label: Label,
+    rubrics_btn: Button,
+    rubrics_hidden: Rc<Cell<bool>>,
+    on_rubric_visibility: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
     font_bar_label: Label,
     size_bar_label: Label,
     spacing_bar_label: Label,
@@ -326,6 +330,10 @@ pub(crate) fn toggle_tip(name: &str, on: bool) -> Option<String> {
             "Autosave is off: your document saves only when you press {save}. Click to turn it on.",
         )
         .into(),
+        ("rubrics", true) => "Rubrics are showing in the preview. Click to hide them; they \
+             stay in your document, and export and print keep them."
+            .into(),
+        ("rubrics", false) => "Rubrics are hidden in the preview. Click to show them.".into(),
         ("format bar", true) => "The formatting toolbar is showing. Click to hide it.".into(),
         ("format bar", false) => "The formatting toolbar is hidden. Click to show it.".into(),
         ("Autocorrect", true) => {
@@ -420,6 +428,8 @@ impl EditorPane {
             autosave_toggle_btn,
             format_bar_label,
             format_bar_toggle_btn,
+            rubrics_label,
+            rubrics_btn,
             undo_btn,
             redo_btn,
             cursor_label,
@@ -578,6 +588,7 @@ impl EditorPane {
         let default_word_count_goal: Rc<RefCell<u32>> = Rc::new(RefCell::new(0));
         let last_wc_text: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
         let project_root: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        let rubrics_hidden: Rc<Cell<bool>> = Rc::new(Cell::new(false));
 
         {
             let state2 = state.clone();
@@ -585,6 +596,9 @@ impl EditorPane {
             let root_for_switch = project_root.clone();
             let cite_btn_switch = cite_count_btn.clone();
             let cite_label_switch = cite_count_label.clone();
+            let rubrics_btn_switch = rubrics_btn.clone();
+            let rubrics_label_switch = rubrics_label.clone();
+            let rubrics_hidden_switch = rubrics_hidden.clone();
             let ps = on_page_switch.clone();
             let ub = undo_btn.clone();
             let rb = redo_btn.clone();
@@ -625,6 +639,12 @@ impl EditorPane {
                         &content,
                         &path,
                         root.as_deref(),
+                    );
+                    sync_rubric_toggle(
+                        &rubrics_btn_switch,
+                        &rubrics_label_switch,
+                        &content,
+                        rubrics_hidden_switch.get(),
                     );
                     ub.set_sensitive(can_undo);
                     rb.set_sensitive(can_redo);
@@ -736,6 +756,10 @@ impl EditorPane {
             on_doc_font_size: Rc::new(RefCell::new(None)),
             on_doc_spacing: Rc::new(RefCell::new(None)),
             on_scratch_visibility: Rc::new(RefCell::new(None)),
+            rubrics_label: rubrics_label.clone(),
+            rubrics_btn: rubrics_btn.clone(),
+            rubrics_hidden: rubrics_hidden.clone(),
+            on_rubric_visibility: Rc::new(RefCell::new(None)),
             font_bar_label,
             size_bar_label,
             spacing_bar_label,
@@ -842,6 +866,17 @@ impl EditorPane {
         {
             let ep_cc = ep.clone();
             cite_count_btn.connect_clicked(move |_| ep_cc.toggle_count_citations());
+        }
+        {
+            let ep_rb = ep.clone();
+            rubrics_btn.connect_clicked(move |b| {
+                let hidden = !ep_rb.rubrics_hidden.get();
+                ep_rb.rubrics_hidden.set(hidden);
+                set_status_toggle(b, &ep_rb.rubrics_label, "rubrics", !hidden);
+                if let Some(f) = ep_rb.on_rubric_visibility.borrow().as_ref() {
+                    f(hidden);
+                }
+            });
         }
         {
             let ep_fb = ep.clone();
@@ -1842,6 +1877,10 @@ impl EditorPane {
 
     /// Called with `true` when the format bar's eye button hides scratch notes
     /// in the preview, `false` when it shows them again.
+    pub fn set_on_rubric_visibility(&self, f: impl Fn(bool) + 'static) {
+        *self.on_rubric_visibility.borrow_mut() = Some(Box::new(f));
+    }
+
     pub fn set_on_scratch_visibility(&self, f: impl Fn(bool) + 'static) {
         *self.on_scratch_visibility.borrow_mut() = Some(Box::new(f));
     }
@@ -2180,6 +2219,12 @@ impl EditorPane {
             content,
             &path_for_callback,
             root.as_deref(),
+        );
+        sync_rubric_toggle(
+            &self.rubrics_btn,
+            &self.rubrics_label,
+            content,
+            self.rubrics_hidden.get(),
         );
 
         // Per-document `// @zerkalo-goal: N` wins; otherwise the Settings goal.

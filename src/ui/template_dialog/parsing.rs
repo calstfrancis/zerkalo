@@ -596,6 +596,7 @@ pub fn default_import_preamble() -> String {
         bib_path: None,
         include_title_page: true,
         include_bibliography: true,
+        include_rubrics: false,
     };
     let full = generate_typst_template(&settings);
     if let Some(end_pos) = full.find(TEMPLATE_END) {
@@ -929,6 +930,7 @@ pub(crate) fn update_template_block_headings(block: &str, new_style_key: &str) -
                 let is_lang_block = t.starts_with("//") && t.contains("inline helper");
                 let is_helper_block = t.starts_with("// #scratch")
                     || t.starts_with("// #rem")
+                    || t.starts_with("// #rubric")
                     || t.starts_with("// Verbatim helpers");
                 let is_template_end = t.starts_with(TEMPLATE_END);
                 let is_columns_extra = t == "#set page(columns: 2)";

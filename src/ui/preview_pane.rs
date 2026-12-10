@@ -105,6 +105,7 @@ pub struct PreviewPane {
     /// Leave `#scratch` notes out of the preview (the format bar's eye button).
     /// Only the preview: export and print still include them.
     hide_scratch: Rc<Cell<bool>>,
+    hide_rubrics: Rc<Cell<bool>>,
     first_load: Rc<RefCell<bool>>,
     zoom_osd: Label,
     osd_timer: Rc<RefCell<Option<glib::SourceId>>>,
@@ -713,6 +714,7 @@ impl PreviewPane {
             bib_path: Rc::new(RefCell::new(None)),
             draft_mode: Rc::new(RefCell::new(false)),
             hide_scratch: Rc::new(Cell::new(false)),
+            hide_rubrics: Rc::new(Cell::new(false)),
             first_load: Rc::new(RefCell::new(true)),
             zoom_osd,
             osd_timer: Rc::new(RefCell::new(None)),
@@ -965,6 +967,13 @@ impl PreviewPane {
     /// Shows or hides `#scratch` notes in the preview and recompiles.
     pub fn set_hide_scratch(&self, hide: bool) {
         if self.hide_scratch.replace(hide) != hide {
+            self.trigger_compile();
+        }
+    }
+
+    /// Shows or hides `#rubric` instructions in the preview and recompiles.
+    pub fn set_hide_rubrics(&self, hide: bool) {
+        if self.hide_rubrics.replace(hide) != hide {
             self.trigger_compile();
         }
     }
@@ -1371,6 +1380,12 @@ impl PreviewPane {
         if self.hide_scratch.get() {
             sys_inputs.insert(
                 crate::scratch_notes::HIDE_INPUT.to_string(),
+                "true".to_string(),
+            );
+        }
+        if self.hide_rubrics.get() {
+            sys_inputs.insert(
+                crate::scratch_notes::HIDE_RUBRICS_INPUT.to_string(),
                 "true".to_string(),
             );
         }

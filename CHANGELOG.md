@@ -3,6 +3,16 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.73.0] "Red Letter" — 2026-12-10 — Rubrics for liturgies
+
+### Added
+
+- **Rubrics for liturgies.** A **Rubrics** switch under Sections in the template dialog adds `#rubric[…]`, which sets instructions for whoever leads in crimson italic after a hanging pilcrow. A **rubrics** toggle appears in the status bar for documents that have it, to show or hide them in the preview; export and print keep them. Switching the option off keeps the definition if the document still uses one. Word and web export mark each rubric with ¶ in italics, without the hanging indent or the colour.
+
+### Changed
+
+- **Print starts on the whole document.** The print window opens with "Whole document" chosen instead of the page in view.
+
 ## [0.72.0] "Folded Flag" — 2026-12-10 — Hide every citation-needed marker at once
 
 ### Added

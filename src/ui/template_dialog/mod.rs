@@ -568,6 +568,7 @@ pub(crate) struct TemplateSettings {
     bib_path: Option<PathBuf>,
     include_title_page: bool,
     include_bibliography: bool,
+    include_rubrics: bool,
 }
 
 /// Canonical settings persisted as `<stem>.zerkalo.toml` alongside each `.typ` file.
@@ -627,6 +628,8 @@ pub struct SidecarSettings {
     pub cv_style: String,
     #[serde(default)]
     pub poetry: PoetryOptions,
+    #[serde(default)]
+    pub rubrics: bool,
 }
 
 /// A hand-written `Default` impl, not `#[derive(Default)]`: `title_page_enabled`
@@ -675,6 +678,7 @@ impl Default for SidecarSettings {
             body_kind: String::new(),
             cv_style: String::new(),
             poetry: PoetryOptions::default(),
+            rubrics: false,
         }
     }
 }
@@ -1001,6 +1005,7 @@ fn build_layout_tab(notebook: &Notebook) -> LayoutTab {
 struct SectionsTab {
     title_page_row: adw::SwitchRow,
     bibliography_row: adw::SwitchRow,
+    rubrics_row: adw::SwitchRow,
     toc_row: adw::SwitchRow,
     toc_depth_row: adw::ComboRow,
     abstract_row: adw::SwitchRow,
@@ -1125,8 +1130,18 @@ fn build_sections_tab(notebook: &Notebook) -> SectionsTab {
     )));
     poetry_group.add(&poetry_numbering_row);
 
+    let liturgy_group = adw::PreferencesGroup::new();
+    liturgy_group.set_title("Liturgy");
+    let rubrics_row = adw::SwitchRow::new();
+    rubrics_row.set_title("Rubrics");
+    rubrics_row.set_subtitle(
+        "Instructions for whoever leads, in crimson italic: #rubric[The people stand]",
+    );
+    liturgy_group.add(&rubrics_row);
+
     let tab3_box = pref_tab_box();
     tab3_box.append(&sec_group);
+    tab3_box.append(&liturgy_group);
     tab3_box.append(&poetry_group);
     let tab3_scroll = tab_scroll(tab3_box);
     notebook.append_page(&tab3_scroll, Some(&tab_label("Sections")));
@@ -1134,6 +1149,7 @@ fn build_sections_tab(notebook: &Notebook) -> SectionsTab {
     SectionsTab {
         title_page_row,
         bibliography_row,
+        rubrics_row,
         toc_row,
         toc_depth_row,
         abstract_row,
@@ -1395,6 +1411,7 @@ struct FormWidgets {
     bib_path: Rc<RefCell<Option<PathBuf>>>,
     title_page: adw::SwitchRow,
     bibliography: adw::SwitchRow,
+    rubrics: adw::SwitchRow,
     style_defaults_on: Rc<Cell<bool>>,
 }
 
@@ -1472,6 +1489,7 @@ impl FormWidgets {
             header_style: self.header.selected(),
             include_title_page: self.title_page.is_active(),
             include_bibliography: self.bibliography.is_active(),
+            include_rubrics: self.rubrics.is_active(),
             include_toc: self.toc.is_active(),
             toc_depth,
             include_abstract: self.abstract_sw.is_active(),
@@ -1701,6 +1719,10 @@ impl FormWidgets {
         self.bibliography.set_active(active);
     }
 
+    fn set_rubrics(&self, active: bool) {
+        self.rubrics.set_active(active);
+    }
+
     fn set_toc(&self, active: bool, depth: u32) {
         self.toc.set_active(active);
         let idx = match depth {
@@ -1844,6 +1866,7 @@ impl FormWidgets {
         );
         self.set_title_page(s.title_page_enabled);
         self.set_bibliography(s.bibliography_enabled);
+        self.set_rubrics(s.rubrics);
         self.set_toc(s.toc, s.toc_depth);
         self.set_abstract(s.abstract_enabled, &s.abstract_text);
         self.set_keywords(s.keywords_enabled, &s.keywords_text);
@@ -2919,6 +2942,7 @@ impl TemplateDialog {
         let SectionsTab {
             title_page_row,
             bibliography_row,
+            rubrics_row,
             toc_row,
             toc_depth_row,
             abstract_row,
@@ -2980,6 +3004,7 @@ impl TemplateDialog {
             header: header_row.clone(),
             title_page: title_page_row.clone(),
             bibliography: bibliography_row.clone(),
+            rubrics: rubrics_row.clone(),
             style_defaults_on: Rc::new(Cell::new(true)),
             toc: toc_row.clone(),
             toc_depth: toc_depth_row.clone(),
@@ -3292,6 +3317,10 @@ impl TemplateDialog {
         self.form.set_title_page(active);
     }
 
+    pub fn preselect_rubrics(&self, active: bool) {
+        self.form.set_rubrics(active);
+    }
+
     pub fn preselect_abstract(&self, active: bool, text: &str) {
         self.form.set_abstract(active, text);
     }
@@ -3528,6 +3557,7 @@ fn preview_settings_for_preset(p: &TemplatePreset) -> TemplateSettings {
         bib_path: None,
         include_title_page: true,
         include_bibliography: true,
+        include_rubrics: false,
     }
 }
 
@@ -4613,6 +4643,7 @@ mod tests {
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let src = generate_typst_template(&settings);
         assert!(src.contains("#let CV_STYLE = \"sidebar\""));
@@ -4723,6 +4754,7 @@ french:
                 bib_path: None,
                 include_title_page: true,
                 include_bibliography: true,
+                include_rubrics: false,
             }
         }
 
@@ -4827,6 +4859,7 @@ french:
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let sidebar_src = generate_typst_template(&sidebar_settings);
         assert!(sidebar_src.contains("columns: (1fr, 2fr)"));
@@ -4931,6 +4964,7 @@ french:
                 bib_path: None,
                 include_title_page: true,
                 include_bibliography: true,
+                include_rubrics: false,
             }
         }
 
@@ -5032,6 +5066,7 @@ french:
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
 
         // generate_typst_template only ever produces the current (post-rewrite)
@@ -5144,6 +5179,7 @@ french:
                 bib_path: None,
                 include_title_page: true,
                 include_bibliography: true,
+                include_rubrics: false,
             }
         }
 
@@ -5250,6 +5286,7 @@ french:
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let src = generate_typst_template(&settings);
         assert!(src.contains("width: 150mm"));
@@ -5420,6 +5457,7 @@ french:
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let doc = generate_typst_template(&settings);
         assert!(doc.contains("@zerkalo-style: chicago-notes"));
@@ -5480,6 +5518,7 @@ french:
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let doc = generate_typst_template(&settings);
         let to_ieee = replace_heading_styles_in_template(&doc, "ieee");
@@ -5649,6 +5688,7 @@ Body text.\n";
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let old_doc = generate_typst_template(&settings);
         let new_settings = TemplateSettings {
@@ -5723,6 +5763,7 @@ Body text.\n";
             bib_path: Some(std::path::PathBuf::from("/home/user/refs.bib")),
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
 
         let sc = build_sidecar(&settings);
@@ -5804,6 +5845,7 @@ Body text.\n";
                 bib_path: None,
                 include_title_page: true,
                 include_bibliography: true,
+                include_rubrics: false,
             }
         }
 
@@ -5939,6 +5981,7 @@ Body text.\n";
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let original = generate_typst_template(&settings);
 
@@ -6033,6 +6076,7 @@ Body text.\n";
             bib_path: Some(std::path::PathBuf::from("refs.bib")),
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let existing = generate_typst_template(&settings);
         assert!(
@@ -6096,6 +6140,7 @@ Body text.\n";
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let with_cover = generate_typst_template(&settings);
         assert!(
@@ -6169,6 +6214,7 @@ Body text.\n";
             bib_path: Some(std::path::PathBuf::from("refs.bib")),
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let with_bib = generate_typst_template(&settings);
         assert!(
@@ -6178,6 +6224,7 @@ Body text.\n";
 
         let without = TemplateSettings {
             include_bibliography: false,
+            include_rubrics: false,
             ..settings
         };
         let no_bib = generate_typst_template(&without);
@@ -6236,6 +6283,7 @@ Body text.\n";
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let fresh = generate_typst_template(&fresh_settings);
         let (result, outcome) = apply_body_splice_reporting(existing, &fresh);
@@ -6297,6 +6345,7 @@ Body text.\n";
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let src = generate_typst_template(&settings);
 
@@ -6374,6 +6423,7 @@ Body text.\n";
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
         let sc = build_sidecar(&settings);
         assert_eq!(sc.body_kind, "letter");
@@ -6470,6 +6520,7 @@ Some real writing the user already did.\n";
             bib_path: None,
             include_title_page: true,
             include_bibliography: true,
+            include_rubrics: false,
         };
 
         if has_page_margins(existing) {

@@ -303,3 +303,79 @@ fn hidden_citation_markers_leave_the_page_as_if_they_were_not_there() {
         assert_eq!(render(&format!("{hidden}\n{marked}")), plain, "{marked:?}");
     }
 }
+
+#[test]
+fn rubrics_are_a_template_option_that_compiles_and_survives_regeneration() {
+    let mut s = settings_for("apa");
+    s.include_bibliography = false;
+    let off = generate_typst_template(&s);
+    assert!(!defines_rubric(&off));
+    s.include_rubrics = true;
+    let on = generate_typst_template(&s);
+    assert!(on.find("#let rubric(").unwrap() < on.find(TEMPLATE_END).unwrap());
+    assert!(
+        replace_heading_styles_in_template(&on, "chicago-notes").contains(RUBRIC_HELPER.trim_end())
+    );
+
+    // Switched off again while the writing still uses one: it must keep working.
+    let used = on.replacen("Start writing here...", "#rubric[All stand]", 1);
+    let spliced = apply_body_splice(&used, &off);
+    assert!(defines_rubric(&spliced));
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("main.typ");
+    std::fs::write(&path, &spliced).unwrap();
+    let result = crate::compiler::compile_to_pdf_bytes(
+        &path,
+        &Default::default(),
+        &Default::default(),
+        None,
+    );
+    assert!(result.is_ok(), "{:?}", result.err());
+}
+
+#[test]
+fn hidden_rubrics_leave_the_preview_as_if_they_were_not_there() {
+    let render = |doc: &str, hidden: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.typ");
+        std::fs::write(&path, doc).unwrap();
+        let mut inputs = std::collections::HashMap::new();
+        if hidden {
+            inputs.insert(
+                crate::scratch_notes::HIDE_RUBRICS_INPUT.to_string(),
+                "true".to_string(),
+            );
+        }
+        let (pages, _, _) =
+            crate::compiler::compile_to_rgba_pages(&path, 1.0, &Default::default(), &inputs, None)
+                .unwrap();
+        pages.into_iter().map(|p| p.rgba).collect::<Vec<_>>()
+    };
+    let with = format!("{RUBRIC_HELPER}\nFirst.\n\n#rubric[Stand][Sit]\n\nSecond.\n");
+    let without = format!("{RUBRIC_HELPER}\nFirst.\n\nSecond.\n");
+    assert_ne!(render(&with, false), render(&without, false));
+    assert_eq!(render(&with, true), render(&without, false));
+}
+
+#[test]
+fn web_and_word_export_mark_rubrics_with_a_pilcrow() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("main.typ");
+    std::fs::write(
+        &path,
+        format!("{RUBRIC_HELPER}\n#rubric[All stand][Then sit]\n"),
+    )
+    .unwrap();
+    for compile in [
+        crate::compiler::compile_to_html,
+        crate::compiler::compile_to_html_for_export,
+    ] {
+        let html = compile(&path, &Default::default(), &Default::default(), None).unwrap();
+        assert!(
+            html.contains("All stand") && html.contains("Then sit"),
+            "{html}"
+        );
+        assert_eq!(html.matches('¶').count(), 2, "{html}");
+    }
+}

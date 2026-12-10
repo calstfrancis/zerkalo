@@ -1,6 +1,6 @@
 [package]
 name = "zerkalo"
-version = "0.72.0"
+version = "0.73.0"
 edition = "2021"
 license = "MIT"
 description = "Contemplative Typst editor with live preview, LSP completions, and git sync"
@@ -45,7 +45,7 @@ skrizhal-core = { git = "https://github.com/calstfrancis/skrizhal", tag = "v0.4.
 fond-bib = { git = "https://github.com/calstfrancis/kartoteka", tag = "v0.25.0" }
 fond-vault = { git = "https://github.com/calstfrancis/kartoteka", tag = "v0.25.0" }
 # The Porog launcher's status file, from fond-core.
-fond-status = { git = "https://github.com/calstfrancis/fond-core", rev = "d328f1e1f4ca32633e259acce5a4a1e9648ebc3f" }
+fond-status = { git = "https://github.com/calstfrancis/fond-core", rev = "4a8581634560eed15fccc00ef7f0ff9f21beaf43" }
 
 # Embedded Typst compiler
 typst = "0.15"
@@ -58,7 +58,7 @@ typst-kit = { version = "0.15", features = ["embedded-fonts", "scan-fonts", "sys
 url = "2"
 ashpd = { version = "0.13.13", default-features = false, features = ["print", "tokio"] }
 # The Fond print window, from fond-core.
-fond-print = { git = "https://github.com/calstfrancis/fond-core", rev = "d328f1e1f4ca32633e259acce5a4a1e9648ebc3f" }
+fond-print = { git = "https://github.com/calstfrancis/fond-core", rev = "4a8581634560eed15fccc00ef7f0ff9f21beaf43" }
 lopdf = { version = "0.44.0", default-features = false }
 # Document import without pandoc for the formats that don't need it: .docx and
 # .odt are ZIP archives of XML, .md is text. Keeps the common import paths

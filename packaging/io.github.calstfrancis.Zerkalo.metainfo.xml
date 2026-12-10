@@ -20,10 +20,11 @@
       <li>Scratch notes — notes to yourself beside a paragraph or section, printed small, grey and bulleted between two thin rules; Ctrl+Shift+N or the format bar's pencil turns a selection into a note and back, and one line hides them all for a final copy; they are left out of the word count, and the eye beside the pencil hides them in the preview</li>
       <li>Writing helpers — lists continue on Enter and nest with Tab, paste a web address over selected text to make a link, Alt+Up / Alt+Down move lines, Alt+Shift+Right / Left select more or less, and matching *, _, $ and quotes are highlighted</li>
       <li>Inline completion — type # for a dim suggestion after the cursor previewing what will be inserted, with its signature and keys in the status bar; Tab accepts, and a compact ranked list joins in once the prefix narrows things down. Backed by bundled tinymist where available</li>
+      <li>Rubrics for liturgies — a template option adds #rubric[] for the leader's instructions, in crimson italic after a hanging pilcrow, with a status-bar toggle to hide them in the preview</li>
       <li>Citation needed — #rem[] marks a claim that still needs a source with CITATION NEEDED in bold on yellow, followed by any note you put in the brackets, and one switch in the setup hides them all for a clean copy; the format bar's question mark or Ctrl+Shift+C types it, and older documents get the definition added automatically</li>
       <li>Citation and CV autocomplete — type @ or ! for the same inline suggestion over BibTeX keys and Skrizhal CV entries, even right after a word (claim@smith2020)</li>
       <li>Spell check of your writing only (not the template or Typst code) with suggestions, Ignore All, and language selector; typewriter scrolling option</li>
-      <li>Print through the Fond print window — a preview of every sheet, printer, copies, two-sided, black and white, one/two/four pages a sheet or a booklet, Save as PDF; text stays vector</li>
+      <li>Print through the Fond print window — a preview of every sheet, printer, copies, two-sided, black and white, one/two/four pages a sheet or a booklet, Save as PDF; it opens on the whole document and text stays vector</li>
       <li>Word count, reading time, word-count goal, session delta, and section word count</li>
       <li>Command palette (Ctrl+K) — fuzzy search over commands and headings</li>
       <li>Breadcrumb bar with heading path and section word count</li>
@@ -92,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.73.0" date="2026-12-10">
+      <description>
+        <p>0.73.0 "Red Letter" — rubrics for liturgies. A Rubrics switch in the template dialog adds #rubric[…] for the leader's instructions, set in crimson italic after a hanging pilcrow, with a status-bar toggle to hide them in the preview. The print window now opens on the whole document.</p>
+      </description>
+    </release>
     <release version="0.72.0" date="2026-12-10">
       <description>
         <p>0.72.0 "Folded Flag" — hide every citation-needed marker at once. New documents have a rem-hidden switch beside the #rem definition: set it to true and every CITATION NEEDED marker leaves the preview, the PDF and print, with the sentence closing up around it as if it had never been there. Set it back to false to see them again.</p>

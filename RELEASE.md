@@ -1,13 +1,13 @@
-<!-- zerkalo-release: 0.72.0 -->
+<!-- zerkalo-release: 0.73.0 -->
 ### What's new
 
-Hide every citation-needed marker at once.
+Rubrics for liturgies.
 
-**A clean copy, with one switch.** The **CITATION NEEDED** markers are meant to stand out while you draft, but sometimes you want to see or print the piece without them: to read it through as a reader would, or to send a draft to someone before every source is found. New documents now have a `#let rem-hidden = false` line in their setup, right beside the `#rem` definition. Change `false` to `true` and every marker disappears from the preview, the PDF and print. Change it back and they all return.
+**Instructions for whoever leads.** Turn on **Rubrics** under Sections in the template dialog and write `#rubric[The people stand.]`. The instruction is set in crimson italic after a pilcrow that hangs in the margin, so it reads as clearly apart from the words people say.
 
-The sentences close up around the hidden markers, so `founded #rem[].` reads "founded." and not "founded .", and words on either side of a marker keep a single space between them. Your markers and the notes inside them stay in the document the whole time; only the printed page changes.
+**Read it without them.** A **rubrics** toggle appears in the status bar for documents that have rubrics, and hides or shows them in the preview. Export and print keep them. In Word and web export each rubric is marked with ¶ in italics, without the colour or the hanging indent.
 
-Documents made before this release don't have the switch.
+**Print starts on the whole document**, instead of the page you happen to be looking at.
 
 ---
 

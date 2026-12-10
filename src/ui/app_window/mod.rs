@@ -439,6 +439,12 @@ impl AppWindow {
             });
         }
         {
+            let preview_for_rubrics = preview_pane.clone();
+            editor_pane.set_on_rubric_visibility(move |hidden| {
+                preview_for_rubrics.set_hide_rubrics(hidden);
+            });
+        }
+        {
             let win = window.clone();
             editor_pane.set_on_version_click(move || {
                 show_changelog(&win);
@@ -4652,6 +4658,8 @@ pub(super) fn open_template_for_active_document(
         // also read as "has a title page" here.
         dlg.preselect_title_page(td::parse_has_title_page(&current_content));
     }
+    // The document's own text says whether it can take rubrics, sidecar or not.
+    dlg.preselect_rubrics(td::defines_rubric(&current_content));
 
     // The body is ground truth for CV-ness: if the sidecar/marker path above
     // disagrees with what the document's body actually calls (#cv-section, an

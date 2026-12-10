@@ -122,6 +122,7 @@ pub fn open(
             fond_print::Request::new(title.clone(), crate::config::zerkalo_config_dir());
         request.pages = Some(pages);
         request.presets = presets();
+        request.whole_document_first = true;
         request.first_look = Some(Look::default().on_paper(fond_print::DOCUMENT_PAPER, 0.0));
         let sent = toasts.clone();
         request.on_sent = Some(Rc::new(move |message: &str| {

@@ -16,6 +16,8 @@ pub(super) struct StatusBar {
     pub(super) autosave_toggle_btn: Button,
     pub(super) format_bar_label: Label,
     pub(super) format_bar_toggle_btn: Button,
+    pub(super) rubrics_label: Label,
+    pub(super) rubrics_btn: Button,
     pub(super) undo_btn: Button,
     pub(super) redo_btn: Button,
     pub(super) cursor_label: Label,
@@ -143,6 +145,21 @@ pub(super) fn build_status_bar() -> StatusBar {
     format_bar_toggle_btn.set_tooltip_text(super::toggle_tip("format bar", true).as_deref());
     format_bar_toggle_btn.set_margin_end(4);
     format_bar_toggle_btn.update_property(&[gtk4::accessible::Property::Label("Format bar")]);
+
+    // Only shown for a document that defines #rubric — see sync_rubric_toggle.
+    let rubrics_label = Label::new(Some("rubrics"));
+    rubrics_label.add_css_class("dim-label");
+    rubrics_label.add_css_class("caption");
+    rubrics_label.set_use_markup(true);
+    rubrics_label.set_margin_top(3);
+    rubrics_label.set_margin_bottom(3);
+    let rubrics_btn = Button::new();
+    rubrics_btn.set_child(Some(&rubrics_label));
+    rubrics_btn.add_css_class("flat");
+    rubrics_btn.add_css_class("status-toggle");
+    rubrics_btn.set_margin_end(4);
+    rubrics_btn.set_visible(false);
+    rubrics_btn.update_property(&[gtk4::accessible::Property::Label("Rubrics in the preview")]);
 
     let sb_sep1 = gtk4::Separator::new(Orientation::Vertical);
     sb_sep1.add_css_class("statusbar-sep");
@@ -388,6 +405,7 @@ pub(super) fn build_status_bar() -> StatusBar {
     status_bar.append(&left_spacer);
     status_bar.append(&autosave_toggle_btn);
     status_bar.append(&format_bar_toggle_btn);
+    status_bar.append(&rubrics_btn);
     status_bar.append(&sb_sep1);
     status_bar.append(&cursor_label);
     status_bar.append(&diag_btn);
@@ -437,6 +455,8 @@ pub(super) fn build_status_bar() -> StatusBar {
         autosave_toggle_btn,
         format_bar_label,
         format_bar_toggle_btn,
+        rubrics_label,
+        rubrics_btn,
         undo_btn,
         redo_btn,
         cursor_label,
