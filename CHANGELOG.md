@@ -3,6 +3,12 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.73.1] "Mended Seam" — 2026-12-12 — A safer JSON reader
+
+### Fixed
+
+- **Updated the library that reads JSON** (`serde_json` 1.0.150 to 1.0.157), which closes three security advisories: a crash on deeply nested untrusted input, one on a boolean used as a map key, and a validation skip when reading raw values. Nothing you see changes.
+
 ## [0.73.0] "Red Letter" — 2026-12-10 — Rubrics for liturgies
 
 ### Added

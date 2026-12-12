@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.73.1" date="2026-12-12">
+      <description>
+        <p>0.73.1 "Mended Seam" — a safer JSON reader. The library Zerkalo uses to read JSON is updated to close three security advisories. Nothing you see changes.</p>
+      </description>
+    </release>
     <release version="0.73.0" date="2026-12-10">
       <description>
         <p>0.73.0 "Red Letter" — rubrics for liturgies. A Rubrics switch in the template dialog adds #rubric[…] for the leader's instructions, set in crimson italic after a hanging pilcrow, with a status-bar toggle to hide them in the preview. The print window now opens on the whole document.</p>
