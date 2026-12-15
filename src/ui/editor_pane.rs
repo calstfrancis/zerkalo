@@ -1630,6 +1630,25 @@ impl EditorPane {
         }
     }
 
+    /// Inserts `text` as a paragraph of its own, adding blank lines around it
+    /// where the text beside the cursor needs them.
+    pub fn insert_block_at_cursor(&self, text: &str) {
+        if let Some((view, buffer)) = self.active_view_buffer() {
+            let at = buffer.iter_at_mark(&buffer.get_insert());
+            let mut before_start = at;
+            before_start.backward_chars(2);
+            let mut after_end = at;
+            after_end.forward_chars(2);
+            let before = buffer.text(&before_start, &at, false);
+            let after = buffer.text(&at, &after_end, false);
+            let (lead, trail) = block_padding(before.as_str(), after.as_str());
+            buffer.begin_user_action();
+            buffer.insert_at_cursor(&format!("{lead}{text}{trail}"));
+            buffer.end_user_action();
+            view.grab_focus();
+        }
+    }
+
     pub fn insert_at_cursor(&self, text: &str) {
         if let Some((view, buffer)) = self.active_view_buffer() {
             buffer.begin_user_action();
@@ -3094,9 +3113,40 @@ fn closing_punctuation_len(ahead: &str) -> usize {
         .count()
 }
 
+/// The line breaks a block needs before and after it so that it stands as a
+/// paragraph of its own, given the (up to) two characters on each side of the
+/// cursor.
+fn block_padding(before: &str, after: &str) -> (&'static str, &'static str) {
+    let lead = if before.is_empty() || before.ends_with("\n\n") || before == "\n" {
+        ""
+    } else if before.ends_with('\n') {
+        "\n"
+    } else {
+        "\n\n"
+    };
+    let trail = if after.is_empty() {
+        "\n"
+    } else if after.starts_with("\n\n") {
+        ""
+    } else if after.starts_with('\n') {
+        "\n"
+    } else {
+        "\n\n"
+    };
+    (lead, trail)
+}
+
 #[cfg(test)]
 mod note_mark_tests {
-    use super::closing_punctuation_len;
+    use super::{block_padding, closing_punctuation_len};
+
+    #[test]
+    fn a_block_gets_a_paragraph_of_its_own() {
+        assert_eq!(block_padding("", ""), ("", "\n"));
+        assert_eq!(block_padding("d.", " More"), ("\n\n", "\n\n"));
+        assert_eq!(block_padding(".\n", "\nNext"), ("\n", "\n"));
+        assert_eq!(block_padding("\n\n", "\n\nNext"), ("", ""));
+    }
 
     #[test]
     fn a_note_mark_goes_after_closing_punctuation_but_before_a_dash() {

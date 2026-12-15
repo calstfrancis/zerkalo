@@ -329,6 +329,7 @@ impl BibManager {
             None => {
                 self.0.editor.set_bib_entries(Vec::new());
                 self.0.panel.set_bib_problem(None);
+                self.0.panel.set_vault(None);
                 self.0.panel.load_bib(Vec::new());
                 self.0.panel.set_bib_filename(None);
                 self.0.refs.clear();
@@ -357,6 +358,9 @@ impl BibManager {
         };
         self.0.editor.set_bib_entries(entries.clone());
         self.0.panel.set_bib_problem(problem);
+        self.0
+            .panel
+            .set_vault(bibliography::is_vault_dir(path).then(|| path.to_path_buf()));
         self.0.panel.load_bib(entries);
         self.0
             .panel

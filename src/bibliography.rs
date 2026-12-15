@@ -23,6 +23,9 @@ pub struct BibEntry {
     /// biblatex fields this entry has that its citations will leave out, in
     /// plain words (see `bib_sanitize::ignored_fields`).
     pub ignored: Vec<&'static str>,
+    /// Highlights and margin notes Kartoteka keeps for this source, when it
+    /// comes from a vault (see `quotations`).
+    pub quotes: usize,
 }
 
 /// Reads the entries of a bibliography source, or says why it couldn't. An
@@ -72,7 +75,10 @@ fn try_load_vault(dir: &Path) -> Result<Vec<BibEntry>, String> {
     Ok(keys
         .iter()
         .filter_map(|key| library.load_entry(key).ok())
-        .map(|parsed| bib_entry_from_hayagriva(&parsed.entry))
+        .map(|parsed| BibEntry {
+            quotes: crate::quotations::count(&library, parsed.entry.key()),
+            ..bib_entry_from_hayagriva(&parsed.entry)
+        })
         .collect())
 }
 
@@ -171,6 +177,7 @@ fn bib_entry_from_hayagriva(entry: &hayagriva::Entry) -> BibEntry {
         families,
         editors,
         ignored: Vec::new(),
+        quotes: 0,
     }
 }
 
@@ -377,6 +384,7 @@ fn entries_from_bibliography(bib: &Bibliography) -> Vec<BibEntry> {
                 families,
                 editors,
                 ignored: crate::bib_sanitize::ignored_fields(entry),
+                quotes: 0,
             }
         })
         .collect()

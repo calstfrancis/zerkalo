@@ -82,6 +82,11 @@ pub struct CitationPanel {
     collapse_btn: Button,
     revealer: Revealer,
     on_collapse_toggle: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
+    /// The Kartoteka vault the sources come from, whose highlights can be
+    /// quoted; `None` for a plain bibliography file.
+    vault: Rc<RefCell<Option<std::path::PathBuf>>>,
+    /// Puts a quotation (one or more block quotes) into the document.
+    on_quote: InsertCb,
 }
 
 impl CitationPanel {
@@ -644,6 +649,8 @@ impl CitationPanel {
             collapse_btn,
             revealer,
             on_collapse_toggle,
+            vault: Rc::new(RefCell::new(None)),
+            on_quote: Rc::new(RefCell::new(None)),
         };
 
         {
@@ -807,6 +814,17 @@ impl CitationPanel {
         self.zotero_pick_btn.set_visible(state.zotero_ready);
     }
 
+    /// The vault the sources come from, so their Kartoteka highlights can be
+    /// offered as quotations. Call before `load_bib`, which redraws the list.
+    pub fn set_vault(&self, vault: Option<std::path::PathBuf>) {
+        *self.vault.borrow_mut() = vault;
+    }
+
+    /// What to do with a quotation chosen from a source's highlights.
+    pub fn set_on_quote(&self, f: impl Fn(String) + 'static) {
+        *self.on_quote.borrow_mut() = Some(Box::new(f));
+    }
+
     pub fn set_on_choose_vault(&self, f: impl Fn() + 'static) {
         *self.on_choose_vault.borrow_mut() = Some(Box::new(f));
     }
@@ -920,6 +938,11 @@ impl CitationPanel {
             meta_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             top.append(&key_lbl);
             top.append(&meta_lbl);
+            if entry.quotes > 0 {
+                if let Some(vault) = self.vault.borrow().clone() {
+                    top.append(&self.quotes_button(&vault, entry));
+                }
+            }
             box_.append(&top);
 
             if !entry.title.is_empty() {
@@ -959,6 +982,88 @@ impl CitationPanel {
         if shown == 0 {
             self.append_placeholder("No matching entries");
         }
+    }
+
+    /// The "3 quotations" button on a vault source's row: it lists the
+    /// passages highlighted in Kartoteka, each ready to drop in as a block
+    /// quote with its page.
+    fn quotes_button(&self, vault: &std::path::Path, entry: &BibEntry) -> MenuButton {
+        let n = entry.quotes;
+        let label = if n == 1 {
+            "1 quotation".to_string()
+        } else {
+            format!("{n} quotations")
+        };
+        let button = MenuButton::new();
+        button.set_label(&label);
+        button.add_css_class("flat");
+        button.add_css_class("caption");
+        button.set_valign(Align::Center);
+        button.set_tooltip_text(Some("Passages you highlighted in Kartoteka, to quote"));
+        button.update_property(&[gtk4::accessible::Property::Label(&format!(
+            "{label} from {}",
+            entry.key
+        ))]);
+
+        let content = GtkBox::new(Orientation::Vertical, 6);
+        content.set_margin_top(6);
+        content.set_margin_bottom(6);
+        content.set_margin_start(6);
+        content.set_margin_end(6);
+        let scroll = ScrolledWindow::new();
+        scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
+        scroll.set_propagate_natural_height(true);
+        scroll.set_max_content_height(420);
+        scroll.set_min_content_width(320);
+        scroll.set_child(Some(&content));
+        let popover = Popover::new();
+        popover.set_child(Some(&scroll));
+        button.set_popover(Some(&popover));
+
+        let (vault, key, on_quote) = (
+            vault.to_path_buf(),
+            entry.key.clone(),
+            self.on_quote.clone(),
+        );
+        let loading = Rc::new(Cell::new(false));
+        popover.connect_show(move |popover| {
+            if loading.replace(true) {
+                return;
+            }
+            while let Some(child) = content.first_child() {
+                content.remove(&child);
+            }
+            let waiting = Label::new(Some("Reading your highlights…"));
+            waiting.add_css_class("dim-label");
+            content.append(&waiting);
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (vault, key_bg) = (vault.clone(), key.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(crate::quotations::of_entry(&vault, &key_bg));
+            });
+            let (content_ok, content_err) = (content.clone(), content.clone());
+            let (popover, on_quote, key) = (popover.clone(), on_quote.clone(), key.clone());
+            let (loading_ok, loading_err) = (loading.clone(), loading.clone());
+            crate::ui::async_poll::poll_result(
+                rx,
+                std::time::Duration::from_millis(50),
+                move |quotes| {
+                    loading_ok.set(false);
+                    fill_quotes(&content_ok, &popover, &on_quote, &key, quotes);
+                },
+                move |why| {
+                    loading_err.set(false);
+                    while let Some(child) = content_err.first_child() {
+                        content_err.remove(&child);
+                    }
+                    let problem = Label::new(Some(&why));
+                    problem.set_wrap(true);
+                    problem.set_xalign(0.0);
+                    content_err.append(&problem);
+                },
+            );
+        });
+        button
     }
 
     fn rebuild_cv_list(&self, filter: &str) {
@@ -1061,6 +1166,105 @@ impl CitationPanel {
 /// citation — `@key`, or `@key[p. 12]` when `page` is filled in (the same text Kartoteka's Cite
 /// box produces, from `fond_bib::cite`).
 /// "Citations leave out its original date and original publisher."
+/// Lists `key`'s highlights in the quotations popover: one row a passage,
+/// and a button for all of them.
+fn fill_quotes(
+    content: &GtkBox,
+    popover: &Popover,
+    on_quote: &InsertCb,
+    key: &str,
+    quotes: Vec<crate::quotations::Quote>,
+) {
+    while let Some(child) = content.first_child() {
+        content.remove(&child);
+    }
+    if quotes.is_empty() {
+        let none = Label::new(Some(
+            "Kartoteka has no highlights for this source any more.",
+        ));
+        none.set_wrap(true);
+        none.add_css_class("dim-label");
+        content.append(&none);
+        return;
+    }
+    let list = ListBox::new();
+    list.set_selection_mode(SelectionMode::None);
+    list.add_css_class("boxed-list");
+    list.update_property(&[gtk4::accessible::Property::Label(&format!(
+        "Highlights from {key}"
+    ))]);
+    for quote in &quotes {
+        let row = ListBoxRow::new();
+        row.set_activatable(true);
+        let lines = GtkBox::new(Orientation::Vertical, 2);
+        lines.set_margin_top(6);
+        lines.set_margin_bottom(6);
+        lines.set_margin_start(8);
+        lines.set_margin_end(8);
+        let place = Label::new(Some(&quote_place(quote.page.as_deref())));
+        place.add_css_class("caption");
+        place.add_css_class("dim-label");
+        place.set_xalign(0.0);
+        lines.append(&place);
+        if let Some(text) = &quote.text {
+            let passage = Label::new(Some(&format!("“{text}”")));
+            passage.set_wrap(true);
+            passage.set_lines(4);
+            passage.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            passage.set_max_width_chars(48);
+            passage.set_xalign(0.0);
+            lines.append(&passage);
+        }
+        if let Some(note) = &quote.note {
+            let aside = Label::new(Some(note));
+            aside.set_wrap(true);
+            aside.set_lines(3);
+            aside.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            aside.set_max_width_chars(48);
+            aside.set_xalign(0.0);
+            aside.add_css_class("caption");
+            aside.add_css_class("dim-label");
+            lines.append(&aside);
+        }
+        row.set_child(Some(&lines));
+        row.set_tooltip_text(Some("Insert this passage as a block quote"));
+        list.append(&row);
+    }
+    let typst: Vec<String> = quotes.iter().map(|q| q.typst.clone()).collect();
+    {
+        let (popover, on_quote, typst) = (popover.clone(), on_quote.clone(), typst.clone());
+        list.connect_row_activated(move |_, row| {
+            if let Some(text) = typst.get(row.index().max(0) as usize) {
+                popover.popdown();
+                if let Some(f) = on_quote.borrow().as_ref() {
+                    f(text.clone());
+                }
+            }
+        });
+    }
+    content.append(&list);
+    if typst.len() > 1 {
+        let all = Button::with_label(&format!("Insert all {}", typst.len()));
+        all.set_halign(Align::End);
+        let (popover, on_quote) = (popover.clone(), on_quote.clone());
+        all.connect_clicked(move |_| {
+            popover.popdown();
+            if let Some(f) = on_quote.borrow().as_ref() {
+                f(typst.join("\n\n"));
+            }
+        });
+        content.append(&all);
+    }
+}
+
+/// Where a highlight sits, said for the popover's list.
+fn quote_place(page: Option<&str>) -> String {
+    match page {
+        Some(page) => format!("Page {page}"),
+        None => "In the e-book".to_string(),
+    }
+}
+
 fn ignored_note(fields: &[&str]) -> String {
     let list = match fields {
         [] => String::new(),
@@ -1096,7 +1300,13 @@ fn note_text(parts: &[String]) -> String {
 
 #[cfg(test)]
 mod insert_text_tests {
-    use super::{ignored_note, insert_text_for, note_part, note_text};
+    use super::{ignored_note, insert_text_for, note_part, note_text, quote_place};
+
+    #[test]
+    fn a_highlight_says_where_it_is() {
+        assert_eq!(quote_place(Some("xiv")), "Page xiv");
+        assert_eq!(quote_place(None), "In the e-book");
+    }
 
     #[test]
     fn a_left_out_field_is_named_in_a_sentence() {

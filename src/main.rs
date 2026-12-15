@@ -51,6 +51,7 @@ mod preview_text;
 mod print_layout;
 mod project;
 mod project_model;
+mod quotations;
 mod recover;
 mod resume;
 mod sbl;
