@@ -123,7 +123,9 @@ pub struct AppWindow {
     compile_btn: Button,
     /// The ⟳ "update preview" button — what the compile shortcut presses.
     refresh_btn: Button,
-    library: Rc<RefCell<Library>>,
+    /// The Library's housekeeping thread, once the library is open; see
+    /// `library_worker`.
+    library_worker: Rc<RefCell<Option<crate::library_worker::LibraryWorker>>>,
     library_window: LibraryWindow,
     menu_import_item: Button,
     /// The hamburger rows the command palette and keyboard shortcuts dispatch
@@ -147,7 +149,10 @@ impl AppWindow {
         let library = Rc::new(RefCell::new(Library::open_in_memory()));
         // Some(true) once loading finished with only a stand-in library.
         let library_is_standin: Rc<Cell<Option<bool>>> = Rc::new(Cell::new(None));
+        let library_worker: Rc<RefCell<Option<crate::library_worker::LibraryWorker>>> =
+            Rc::new(RefCell::new(None));
         {
+            let worker_slot = library_worker.clone();
             let library_bg = library.clone();
             let standin_flag = library_is_standin.clone();
             let work_dir_bg = config.work_dir.clone();
@@ -194,7 +199,8 @@ impl AppWindow {
                         // Only now: before this the library is an empty
                         // placeholder with nothing to export.
                         if persistent {
-                            start_folder_export(library_bg.clone(), folder_bg.clone());
+                            *worker_slot.borrow_mut() =
+                                Some(start_library_worker(folder_bg.clone()));
                         }
                         glib::ControlFlow::Break
                     }
@@ -2949,7 +2955,7 @@ impl AppWindow {
             file_watcher,
             compile_btn,
             refresh_btn: recompile_header_btn,
-            library,
+            library_worker,
             library_window,
             menu_actions: PaletteTargets {
                 new_file: menus.menu_new_item,
@@ -3026,7 +3032,8 @@ impl AppWindow {
         let config_for_quick_export = self.config.clone();
         let compile_btn_for_key = self.refresh_btn.clone();
         let library_window_for_key = self.library_window.clone();
-        let library_for_key = self.library.clone();
+        let library_worker_for_key = self.library_worker.clone();
+        let work_dir_for_key = self.project_root.clone();
         let controller = gtk4::EventControllerKey::new();
 
         // ── Command palette (Ctrl+K) ────────────────────────────────────────
@@ -3269,7 +3276,13 @@ impl AppWindow {
 
             if matches_binding(&kb.save, ctrl, shift, alt, key) {
                 if let Some(path) = menus::save_active(&editor, &preview, &snapshot_root) {
-                    library_for_key.borrow_mut().touch_saved(&path).ok();
+                    if let Some(worker) = library_worker_for_key.borrow().as_ref() {
+                        let bib = crate::authors::configured_bibliography(
+                            &work_dir_for_key,
+                            crate::config::shared().borrow().bib_path.as_deref(),
+                        );
+                        worker.saved(&path, bib);
+                    }
                 }
                 return glib::Propagation::Stop;
             }
@@ -4177,123 +4190,44 @@ fn extract_doc_title(content: &str) -> Option<String> {
 /// Strip pandoc's generated `#set` preamble from a standalone Typst output so we can
 /// replace it with a Zerkalo template section.
 #[cfg_attr(not(test), allow(dead_code))]
-/// Keeps the library and the copy of its labels, projects and notes in the
-/// Zerkalo folder (`library_export`, `library_restore`) in step.
-///
-/// Whatever the folder holds that the library hasn't agreed to yet is merged in
-/// first — at the start of each session, and whenever the files there change
-/// (a sync, say) — and then anything in the library that isn't in the folder
-/// is written out. Every few seconds it checks whether the library has been
-/// written to; the first pass of a session also checks the files on disk, and
-/// later ones trust what they last wrote, which keeps them cheap.
-fn start_folder_export(library: Rc<RefCell<Library>>, folder: PathBuf) {
-    use std::cell::Cell;
-    let last: Rc<Cell<Option<i64>>> = Rc::new(Cell::new(None));
-    let verified = Rc::new(Cell::new(false));
-    let ticks = Rc::new(Cell::new(0u32));
-    let tree = Rc::new(Cell::new(crate::library_restore::tree_stamp(&folder)));
-    let waiting = Rc::new(Cell::new(false));
-    let syncs_seen = Rc::new(Cell::new(crate::git_sync::syncs_finished()));
-    // The notes setting last exported with, so turning it on or off is acted on
-    // at once instead of waiting for something else to change.
-    let notes_seen: Rc<Cell<Option<bool>>> = Rc::new(Cell::new(None));
-    let backups = crate::config::zerkalo_data_dir();
+/// Starts the Library's housekeeping thread (`library_worker`), which keeps
+/// the library and the copy of its labels, projects and notes in the Zerkalo
+/// folder in step and indexes saved documents, away from the window's thread.
+/// It has its own connection to the library file. The Settings for writing
+/// the folder copy are passed on to it whenever they change.
+fn start_library_worker(folder: PathBuf) -> crate::library_worker::LibraryWorker {
+    let settings = || {
+        let cfg = crate::config::shared();
+        let cfg = cfg.borrow();
+        (cfg.library.export, cfg.library.export_notes)
+    };
+    let (export, notes) = settings();
+    let bib = crate::authors::configured_bibliography(
+        &folder,
+        crate::config::shared().borrow().bib_path.as_deref(),
+    );
+    let worker = crate::library_worker::LibraryWorker::start(
+        move || {
+            let mut lib = Library::open().ok()?;
+            lib.set_bibliography(bib);
+            Some(lib)
+        },
+        folder,
+        Some(crate::config::zerkalo_data_dir()),
+        export,
+        notes,
+    );
+    let w = worker.clone();
+    let seen = std::cell::Cell::new((export, notes));
     glib::timeout_add_local(Duration::from_secs(3), move || {
-        if !folder.is_dir() {
-            return glib::ControlFlow::Continue;
-        }
-        // A sync is committing and pulling: a file changing now would make the
-        // pull refuse and hold up the push of the writing. Wait it out.
-        if crate::git_sync::sync_active() {
-            return glib::ControlFlow::Continue;
-        }
-        ticks.set(ticks.get().wrapping_add(1));
-        // Right after a sync (files may have arrived), and otherwise about once
-        // a minute, look for files that have changed or arrived.
-        let just_synced = crate::git_sync::syncs_finished() != syncs_seen.get();
-        syncs_seen.set(crate::git_sync::syncs_finished());
-        let files_changed = just_synced
-            || (ticks.get().is_multiple_of(20)
-                && (crate::library_restore::tree_stamp(&folder) != tree.get() || waiting.get()));
-        // Documents that arrived with the sync (a project started on another
-        // machine) aren't in the library until it looks for them; their labels
-        // and projects can only be merged in once they are.
-        let arrived = just_synced
-            && library
-                .borrow_mut()
-                .refresh_directory(&folder)
-                .map(|n| n > 0)
-                .unwrap_or(false);
-        if !crate::config::shared().borrow().library.export {
-            return glib::ControlFlow::Continue;
-        }
-        let restore_now = !verified.get() || files_changed || arrived;
-
-        if restore_now {
-            let r =
-                crate::library_restore::restore(&mut library.borrow_mut(), &folder, Some(&backups));
-            waiting.set(r.waiting_for_document > 0);
-            if r.changed_anything() || r.unreadable > 0 {
-                tracing::info!(
-                    "Library restore: {} documents, {} projects, {} labels added; {} unreadable, {} waiting",
-                    r.documents,
-                    r.projects,
-                    r.labels_created,
-                    r.unreadable,
-                    r.waiting_for_document
-                );
-            }
-            if r.changed_anything() {
-                let plural =
-                    |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
-                let mut text = format!(
-                    "Brought in labels, projects and notes from your Zerkalo folder: {}, {}, {} added. \
-                     A copy of the library from just before is in Zerkalo's data folder.",
-                    plural(r.documents, "document"),
-                    plural(r.projects, "project"),
-                    plural(r.labels_created, "label"),
-                );
-                if r.archived > 0 {
-                    text.push_str(&format!(
-                        " {} of the documents {} archived there, so {} in Archive, not All Documents.",
-                        r.archived,
-                        if r.archived == 1 { "was" } else { "were" },
-                        if r.archived == 1 { "it is" } else { "they are" },
-                    ));
-                }
-                library.borrow().set_note("restore_notice", &text).ok();
-            }
-        }
-
-        let include_notes = crate::config::shared().borrow().library.export_notes;
-        let stamp = library.borrow().change_stamp();
-        if !restore_now
-            && verified.get()
-            && last.get() == Some(stamp)
-            && notes_seen.get() == Some(include_notes)
-        {
-            return glib::ControlFlow::Continue;
-        }
-        let report =
-            crate::library_export::export(&library.borrow(), &folder, restore_now, include_notes);
-        notes_seen.set(Some(include_notes));
-        verified.set(true);
-        // Exporting records what it wrote, which moves the stamp itself.
-        last.set(Some(library.borrow().change_stamp()));
-        tree.set(crate::library_restore::tree_stamp(&folder));
-        if report.written > 0 || report.left_alone > 0 || !report.errors.is_empty() {
-            tracing::info!(
-                "Library export: {} written, {} left alone (changed elsewhere), {} outside the folder",
-                report.written,
-                report.left_alone,
-                report.outside_folder
-            );
-        }
-        for e in &report.errors {
-            tracing::warn!("Library export: {e}");
+        let now = settings();
+        if now != seen.get() {
+            seen.set(now);
+            w.settings(now.0, now.1);
         }
         glib::ControlFlow::Continue
     });
+    worker
 }
 
 /// Presses the backup button for the writing history window, if it is free.

@@ -1,8 +1,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::preview_text::Pos;
@@ -24,15 +27,81 @@ use std::time::Instant;
 type CompileDoneFn = dyn Fn(Option<String>, String);
 
 enum CompileResult {
-    /// Pages, warnings (empty when clean), elapsed.
+    /// Every page's size in pixels, the pages around the reader drawn already,
+    /// warnings (empty when clean), elapsed.
     Success(
-        Vec<crate::compiler::RenderedPage>,
+        Vec<(u32, u32)>,
+        Vec<(usize, crate::compiler::RenderedPage)>,
         String,
         std::time::Duration,
         Box<crate::compiler::SyncMap>,
         crate::page_parts::PageParts,
     ),
     Error(String, std::time::Duration),
+}
+
+/// One page of the preview: its size in drawn pixels, known for every page as
+/// soon as the document is laid out, and its picture, which only the pages on
+/// screen and just beside them have. A long document used to be drawn whole
+/// after every pause in typing and held whole in memory; now the pages are
+/// drawn as they scroll into view and let go of once well out of it.
+#[derive(Clone)]
+struct PageImage {
+    w: i32,
+    h: i32,
+    pix: Option<Pixbuf>,
+}
+
+impl PageImage {
+    fn width(&self) -> i32 {
+        self.w
+    }
+    fn height(&self) -> i32 {
+        self.h
+    }
+}
+
+/// How many pages either side of the ones on screen are drawn ahead, so an
+/// ordinary scroll finds them ready.
+const DRAW_AHEAD: usize = 2;
+/// How many pages either side of the ones on screen keep their pictures.
+/// Further away they are let go of and drawn again if the reader comes back.
+const KEEP_AROUND: usize = 6;
+
+fn picture_of(p: crate::compiler::RenderedPage) -> Pixbuf {
+    let rowstride = (p.width * 4) as i32;
+    Pixbuf::from_bytes(
+        &glib::Bytes::from_owned(p.rgba),
+        gtk4::gdk_pixbuf::Colorspace::Rgb,
+        true,
+        8,
+        p.width as i32,
+        p.height as i32,
+        rowstride,
+    )
+}
+
+/// The pages that overlap `top..bottom` (pixels down the document), given each
+/// page's drawn height and the gap below it, widened by `around` either side.
+fn pages_between(heights: &[f64], gap: f64, top: f64, bottom: f64, around: usize) -> Range<usize> {
+    if heights.is_empty() {
+        return 0..0;
+    }
+    let mut first = None;
+    let mut last = 0;
+    let mut y = 0.0;
+    for (i, h) in heights.iter().enumerate() {
+        let end = y + h + gap;
+        if end > top && first.is_none() {
+            first = Some(i);
+        }
+        if y < bottom {
+            last = i;
+        }
+        y = end;
+    }
+    let first = first.unwrap_or(heights.len() - 1).min(last);
+    first.saturating_sub(around)..(last + 1 + around).min(heights.len())
 }
 
 // ── Widget ────────────────────────────────────────────────────────────────────
@@ -74,7 +143,18 @@ pub struct PreviewPane {
     flash_timer: Rc<RefCell<Option<glib::SourceId>>>,
     /// The text selected on the pages: both ends, in `preview_text` terms.
     selection: Rc<RefCell<Option<(Pos, Pos)>>>,
-    page_pixbufs: Rc<RefCell<Vec<Pixbuf>>>,
+    page_pixbufs: Rc<RefCell<Vec<PageImage>>>,
+    /// Counts each new set of pages, so pictures drawn for an older set are
+    /// thrown away rather than put on the wrong page.
+    pages_gen: Rc<Cell<u64>>,
+    /// Pages are being drawn on a worker; see `draw_missing_pages`.
+    drawing_pages: Rc<Cell<bool>>,
+    /// Tells the worker drawing pages for an older set to stop.
+    stop_drawing: Rc<RefCell<Arc<AtomicBool>>>,
+    /// Set by Cancel: the compile's worker draws nothing more once it sees it.
+    cancel_compile: Rc<RefCell<Arc<AtomicBool>>>,
+    /// Called after a frame that showed a page with no picture yet.
+    want_pages: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     // Backs the watch-mode methods below (start_watch/stop_watch/is_watching) — see their
     // comment for why this is kept despite no caller.
     #[allow(dead_code)]
@@ -131,7 +211,7 @@ struct ScrollAnchor {
 
 /// Which page the point `(x, y)` of the drawing area falls on, and where on it,
 /// in rendered pixels at 1x zoom's page scale (divide by pixels-per-pt for pt).
-fn page_at(pbs: &[Pixbuf], zoom: f64, x: f64, y: f64) -> (usize, f64, f64) {
+fn page_at(pbs: &[PageImage], zoom: f64, x: f64, y: f64) -> (usize, f64, f64) {
     let mut top = 0.0;
     for (i, pb) in pbs.iter().enumerate() {
         let h = pb.height() as f64 * zoom;
@@ -285,7 +365,9 @@ impl PreviewPane {
 
         // .zoom-osd CSS lives in ui::styles::load_global_css(), loaded once at app startup.
 
-        let page_pixbufs: Rc<RefCell<Vec<Pixbuf>>> = Rc::new(RefCell::new(Vec::new()));
+        let page_pixbufs: Rc<RefCell<Vec<PageImage>>> = Rc::new(RefCell::new(Vec::new()));
+        let want_pages: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let want_pages_draw = want_pages.clone();
 
         let sync: Rc<RefCell<Option<(crate::compiler::SyncMap, f64)>>> =
             Rc::new(RefCell::new(None));
@@ -326,6 +408,7 @@ impl PreviewPane {
             };
 
             let mut y = 0.0f64;
+            let mut missing = false;
             for (page_idx, pb) in pbs.iter().enumerate() {
                 let pw = pb.width() as f64 * z;
                 let ph = pb.height() as f64 * z;
@@ -368,12 +451,17 @@ impl PreviewPane {
                     ctx.rectangle(0.0, y, page_w, ph);
                     ctx.fill().ok();
                 }
-                // Page content
-                ctx.save().ok();
-                ctx.scale(z, z);
-                ctx.set_source_pixbuf(pb, 0.0, y / z);
-                ctx.paint().ok();
-                ctx.restore().ok();
+                // Page content, once it has been drawn; until then the blank
+                // paper stands in for it.
+                if let Some(pix) = &pb.pix {
+                    ctx.save().ok();
+                    ctx.scale(z, z);
+                    ctx.set_source_pixbuf(pix, 0.0, y / z);
+                    ctx.paint().ok();
+                    ctx.restore().ok();
+                } else {
+                    missing = true;
+                }
                 if !selected.0.is_empty() {
                     let (r, g, b) = crate::ui::theme::rgb(_area, "accent_bg_color")
                         .unwrap_or((0.21, 0.52, 0.89));
@@ -405,6 +493,11 @@ impl PreviewPane {
                 ctx.set_source_rgba(r, g, b, 0.28);
                 ctx.rectangle(0.0, baseline - 12.0 * s, width, 16.0 * s);
                 ctx.fill().ok();
+            }
+            if missing {
+                if let Some(f) = want_pages_draw.borrow().clone() {
+                    glib::idle_add_local_once(move || f());
+                }
             }
         });
 
@@ -713,6 +806,11 @@ impl PreviewPane {
             flash_timer: Rc::new(RefCell::new(None)),
             selection,
             page_pixbufs,
+            pages_gen: Rc::new(Cell::new(0)),
+            drawing_pages: Rc::new(Cell::new(false)),
+            stop_drawing: Rc::new(RefCell::new(Arc::new(AtomicBool::new(false)))),
+            cancel_compile: Rc::new(RefCell::new(Arc::new(AtomicBool::new(false)))),
+            want_pages,
             watch_active: Rc::new(RefCell::new(false)),
             compile_gen: Rc::new(RefCell::new(0)),
             compile_in_flight: Rc::new(Cell::new(false)),
@@ -822,7 +920,13 @@ impl PreviewPane {
         let stack_c = pane.stack.clone();
         let pixbufs_c = pane.page_pixbufs.clone();
         let on_cancelled_c = pane.on_compile_cancelled.clone();
+        let cancel_flag_c = pane.cancel_compile.clone();
+        let pending_c = pane.compile_pending.clone();
         pane.cancel_btn.connect_clicked(move |_| {
+            // Tell the worker to draw nothing more, and drop any edit waiting
+            // to be compiled after it: a cancel is a deliberate "stop".
+            cancel_flag_c.borrow().store(true, Ordering::Relaxed);
+            pending_c.set(false);
             *gen_c.borrow_mut() += 1;
             spinner_c.set_spinning(false);
             cancel_c.set_visible(false);
@@ -835,6 +939,12 @@ impl PreviewPane {
                 f();
             }
         });
+
+        {
+            let pane_w = pane.clone();
+            let f: Rc<dyn Fn()> = Rc::new(move || pane_w.draw_missing_pages());
+            *pane.want_pages.borrow_mut() = Some(f);
+        }
 
         {
             let focus = gtk4::EventControllerFocus::new();
@@ -1450,22 +1560,48 @@ impl PreviewPane {
         if let Some((k, v)) = self.cv_data_sys_input() {
             sys_inputs.insert(k, v);
         }
+        // The pages around where the reader is now get drawn with the compile,
+        // so the preview changes in one step; the rest wait until they're seen.
+        let wanted = if self.page_pixbufs.borrow().is_empty() {
+            0..1 + DRAW_AHEAD
+        } else {
+            self.pages_on_screen(DRAW_AHEAD)
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        *self.cancel_compile.borrow_mut() = cancel.clone();
         std::thread::spawn(move || {
             let t0 = std::time::Instant::now();
-            let result = crate::compiler::compile_to_rgba_pages(
+            let result = crate::compiler::compile_for_preview(
                 &root,
-                pixel_per_pt,
                 &snapshots,
                 &sys_inputs,
                 bib_path.as_deref(),
             );
-            let elapsed = t0.elapsed();
             tx.send(match result {
-                Ok((pages, warnings, sync)) => {
+                Ok((warnings, sync)) => {
+                    let pages = sync.pages();
+                    let sizes = pages
+                        .iter()
+                        .map(|p| crate::compiler::page_pixel_size(p, pixel_per_pt))
+                        .collect();
+                    let mut drawn = Vec::new();
+                    for (i, page) in pages.iter().enumerate().take(wanted.end).skip(wanted.start) {
+                        if cancel.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        drawn.push((i, crate::compiler::preview_page(page, pixel_per_pt)));
+                    }
                     let parts = sync.page_parts(&root);
-                    CompileResult::Success(pages, warnings, elapsed, Box::new(sync), parts)
+                    CompileResult::Success(
+                        sizes,
+                        drawn,
+                        warnings,
+                        t0.elapsed(),
+                        Box::new(sync),
+                        parts,
+                    )
                 }
-                Err(msg) => CompileResult::Error(msg, elapsed),
+                Err(msg) => CompileResult::Error(msg, t0.elapsed()),
             })
             .ok();
         });
@@ -1474,26 +1610,34 @@ impl PreviewPane {
         let pane = self.clone();
         glib::timeout_add_local(Duration::from_millis(50), move || {
             if *gen_rc.borrow() != my_gen {
-                // Cancelled. The worker thread can't be stopped and is still
-                // running, but nothing is waiting on it now, and a cancel is a
-                // deliberate "stop" — so drop any queued request rather than
-                // starting one immediately.
+                // Cancelled. Typst can't be stopped partway through laying out
+                // a document, but the worker draws no pages once it sees the
+                // cancel, and the result is thrown away. It still counts as
+                // running until it ends, so an edit made meanwhile waits for
+                // it rather than starting a second compile alongside it.
                 pane.spinner.set_spinning(false);
-                pane.compile_in_flight.set(false);
-                pane.compile_pending.set(false);
-                return glib::ControlFlow::Break;
+                return match rx.try_recv() {
+                    Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
+                    _ => {
+                        pane.compile_in_flight.set(false);
+                        if pane.compile_pending.replace(false) {
+                            pane.trigger_compile();
+                        }
+                        glib::ControlFlow::Break
+                    }
+                };
             }
             match rx.try_recv() {
                 Ok(result) => {
                     pane.spinner.set_spinning(false);
                     pane.cancel_btn.set_visible(false);
                     match result {
-                        CompileResult::Success(pages, warnings, elapsed, sync, parts) => {
+                        CompileResult::Success(sizes, drawn, warnings, elapsed, sync, parts) => {
                             *pane.sync.borrow_mut() = Some((*sync, ppp_for_sync));
                             pane.page_parts.set(Some(parts));
                             *pane.selection.borrow_mut() = None;
                             *pane.flash.borrow_mut() = None;
-                            pane.load_pixbufs_from_pages(pages);
+                            pane.load_pages(sizes, drawn);
                             pane.stack.set_visible_child_name("ready");
                             let page_count = pane.page_count();
                             if let Some(f) = pane.on_compile_done.borrow().as_ref() {
@@ -1546,29 +1690,32 @@ impl PreviewPane {
 
     // ── Internal ──────────────────────────────────────────────────────────────
 
-    /// Wrap already-rendered RGBA pages as pixbufs. `Pixbuf::from_bytes` takes
-    /// ownership of the buffer without copying or decoding, so this is cheap
-    /// regardless of page count — the old version decoded a PNG per page here,
-    /// on the main thread, after every compile.
-    fn load_pixbufs_from_pages(&self, pages: Vec<crate::compiler::RenderedPage>) {
+    /// Lay out a new set of pages: every page's size, with pictures for the
+    /// ones drawn already. `Pixbuf::from_bytes` takes the drawn pixels without
+    /// copying or decoding them, so this is cheap however long the document.
+    fn load_pages(
+        &self,
+        sizes: Vec<(u32, u32)>,
+        drawn: Vec<(usize, crate::compiler::RenderedPage)>,
+    ) {
         let is_first = *self.first_load.borrow();
 
-        let pixbufs: Vec<Pixbuf> = pages
+        self.stop_drawing.borrow().store(true, Ordering::Relaxed);
+        self.pages_gen.set(self.pages_gen.get().wrapping_add(1));
+        let mut pages: Vec<PageImage> = sizes
             .into_iter()
-            .map(|p| {
-                let rowstride = (p.width * 4) as i32;
-                Pixbuf::from_bytes(
-                    &glib::Bytes::from_owned(p.rgba),
-                    gtk4::gdk_pixbuf::Colorspace::Rgb,
-                    true,
-                    8,
-                    p.width as i32,
-                    p.height as i32,
-                    rowstride,
-                )
+            .map(|(w, h)| PageImage {
+                w: w as i32,
+                h: h as i32,
+                pix: None,
             })
             .collect();
-        *self.page_pixbufs.borrow_mut() = pixbufs;
+        for (i, p) in drawn {
+            if let Some(slot) = pages.get_mut(i) {
+                slot.pix = Some(picture_of(p));
+            }
+        }
+        *self.page_pixbufs.borrow_mut() = pages;
 
         if is_first {
             self.refit_drawing_area_centered(None);
@@ -1608,6 +1755,90 @@ impl PreviewPane {
         }
 
         self.fire_page_changed();
+    }
+
+    /// The pages on screen now, widened by `around` either side.
+    fn pages_on_screen(&self, around: usize) -> Range<usize> {
+        let z = *self.zoom.borrow();
+        let heights = scaled_heights(&self.page_heights(), z);
+        let adj = self.img_scroll.vadjustment();
+        let top = adj.value();
+        let bottom = top + adj.page_size().max(1.0);
+        pages_between(&heights, PAGE_GAP_PX, top, bottom, around)
+    }
+
+    /// Draw, on a worker, the pages on screen and just beside them that have
+    /// no picture yet, and let go of pictures far from the screen. Called after
+    /// a frame showed a page still blank; it calls itself again when it ends,
+    /// in case the reader scrolled on in the meantime.
+    fn draw_missing_pages(&self) {
+        if self.drawing_pages.get() {
+            return;
+        }
+        let keep = self.pages_on_screen(KEEP_AROUND);
+        for (i, page) in self.page_pixbufs.borrow_mut().iter_mut().enumerate() {
+            if !keep.contains(&i) {
+                page.pix = None;
+            }
+        }
+        let wanted: Vec<usize> = {
+            let pages = self.page_pixbufs.borrow();
+            self.pages_on_screen(DRAW_AHEAD)
+                .filter(|&i| pages.get(i).is_some_and(|p| p.pix.is_none()))
+                .collect()
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        let (todo, ppp) = {
+            let sync = self.sync.borrow();
+            let Some((map, ppp)) = sync.as_ref() else {
+                return;
+            };
+            let pages = map.pages();
+            let todo: Vec<(usize, typst_layout::Page)> = wanted
+                .into_iter()
+                .filter_map(|i| pages.get(i).map(|p| (i, p.clone())))
+                .collect();
+            (todo, *ppp as f32)
+        };
+        let gen = self.pages_gen.get();
+        let stop = Arc::new(AtomicBool::new(false));
+        *self.stop_drawing.borrow_mut() = stop.clone();
+        self.drawing_pages.set(true);
+        let (tx, rx) = mpsc::channel::<(usize, crate::compiler::RenderedPage)>();
+        std::thread::spawn(move || {
+            for (i, page) in todo {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                if tx
+                    .send((i, crate::compiler::preview_page(&page, ppp)))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        let pane = self.clone();
+        glib::timeout_add_local(Duration::from_millis(30), move || loop {
+            match rx.try_recv() {
+                Ok((i, drawn)) => {
+                    if pane.pages_gen.get() == gen {
+                        if let Some(slot) = pane.page_pixbufs.borrow_mut().get_mut(i) {
+                            slot.pix = Some(picture_of(drawn));
+                        }
+                        pane.drawing_area.queue_draw();
+                    }
+                }
+                Err(TryRecvError::Empty) => return glib::ControlFlow::Continue,
+                Err(TryRecvError::Disconnected) => {
+                    pane.drawing_pages.set(false);
+                    pane.draw_missing_pages();
+                    return glib::ControlFlow::Break;
+                }
+            }
+        });
     }
 
     fn refit_drawing_area_centered(&self, v_frac: Option<f64>) {
@@ -1884,6 +2115,28 @@ fn bbox_distance(w: &PdfWord, px: f64, py: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_pages_on_screen_and_beside_them_are_wanted() {
+        let heights = [100.0; 10];
+        // Pages are 100 px tall with a 20 px gap: page 2 runs 240..340.
+        assert_eq!(pages_between(&heights, 20.0, 250.0, 330.0, 0), 2..3);
+        assert_eq!(pages_between(&heights, 20.0, 250.0, 470.0, 0), 2..4);
+        assert_eq!(pages_between(&heights, 20.0, 250.0, 330.0, 2), 0..5);
+        assert_eq!(pages_between(&heights, 20.0, 1100.0, 1300.0, 2), 7..10);
+        assert_eq!(pages_between(&heights, 20.0, 0.0, 50.0, 0), 0..1);
+    }
+
+    #[test]
+    fn the_gap_below_a_page_still_counts_as_that_page() {
+        let heights = [100.0; 3];
+        assert_eq!(pages_between(&heights, 20.0, 105.0, 115.0, 0), 0..1);
+    }
+
+    #[test]
+    fn no_pages_wants_nothing() {
+        assert_eq!(pages_between(&[], 20.0, 0.0, 500.0, 3), 0..0);
+    }
 
     #[test]
     fn the_top_of_a_page_stays_the_top_of_that_page_at_any_zoom() {

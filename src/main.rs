@@ -40,6 +40,7 @@ mod keybindings;
 mod library;
 mod library_export;
 mod library_restore;
+mod library_worker;
 mod lsp;
 mod new_document;
 mod page_parts;

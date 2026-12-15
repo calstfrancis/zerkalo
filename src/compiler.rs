@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -1272,66 +1272,63 @@ pub fn render_page_rgba(page: &typst_layout::Page, pixel_per_pt: f32) -> Rendere
     }
 }
 
-/// The pages the live preview drew last time, by the page's content hash and
-/// the resolution. Typing on page 40 of a thesis changes one or two pages;
-/// every other page comes back from here instead of being drawn again, which
-/// was seconds of work per pause on a long document. Only the last compile's
-/// pages are kept, and the pixels are shared with the preview's own copy, so
-/// this costs next to no memory.
-static PREVIEW_PAGES: Mutex<Option<HashMap<(u128, u32), RenderedPage>>> = Mutex::new(None);
-
-fn render_preview_pages(pages: &[typst_layout::Page], pixel_per_pt: f32) -> Vec<RenderedPage> {
-    let previous = PREVIEW_PAGES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take()
-        .unwrap_or_default();
-    let mut kept = HashMap::with_capacity(pages.len());
-    let rendered: Vec<RenderedPage> = pages
-        .iter()
-        .map(|page| {
-            let key = (typst::utils::hash128(page), pixel_per_pt.to_bits());
-            let r = previous
-                .get(&key)
-                .cloned()
-                .unwrap_or_else(|| render_page_rgba(page, pixel_per_pt));
-            kept.insert(key, r.clone());
-            r
-        })
-        .collect();
-    *PREVIEW_PAGES
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(kept);
-    rendered
+/// The size `render_page_rgba` will give `page` at `pixel_per_pt`, worked out
+/// without drawing it, so the preview can lay out every page of a long
+/// document while drawing only the ones on screen.
+pub fn page_pixel_size(page: &typst_layout::Page, pixel_per_pt: f32) -> (u32, u32) {
+    let size = page.frame.size();
+    let px = |pt: f32| (pixel_per_pt * pt).round().max(1.0) as u32;
+    (px(size.x.to_pt() as f32), px(size.y.to_pt() as f32))
 }
 
-/// Compile `root_file` and return each page as raw RGBA pixels.
-///
-/// The live preview uses this rather than `compile_to_png_bytes` because that
-/// path PNG-encoded every page on the worker only for the main thread to decode
-/// all of them straight back — the bytes never leave the process, so the whole
-/// round-trip was wasted work, and the decode half stalled the UI on every
-/// compile in proportion to page count.
-///
-/// Returns the rendered pages alongside any warnings the compile produced, in
-/// the same text format errors use. Warnings used to be discarded outright, so
-/// deprecations and unused imports never reached the user despite the error
-/// panel already knowing how to display them.
-pub fn compile_to_rgba_pages(
+/// How many bytes of drawn pages `preview_page` keeps for reuse. Typing on
+/// page 40 of a thesis changes one or two pages, so a page scrolled back to,
+/// or redrawn after the next compile, usually comes from here. The limit is
+/// what keeps a long document from holding every page as a picture: at the
+/// preview's resolution a letter page is about 7.5 MB, so a 150-page thesis
+/// drawn whole was over a gigabyte.
+const PREVIEW_CACHE_BYTES: usize = 160 * 1024 * 1024;
+
+/// Drawn pages by the page's content hash and the resolution, newest last.
+static PREVIEW_PAGES: Mutex<VecDeque<((u128, u32), RenderedPage)>> = Mutex::new(VecDeque::new());
+
+/// Draw one page for the live preview, reusing an identical page drawn
+/// before when there is one.
+pub fn preview_page(page: &typst_layout::Page, pixel_per_pt: f32) -> RenderedPage {
+    let key = (typst::utils::hash128(page), pixel_per_pt.to_bits());
+    {
+        let mut cache = poisoned_lock(&PREVIEW_PAGES);
+        if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
+            let hit = cache.remove(i).expect("index from position");
+            let page = hit.1.clone();
+            cache.push_back(hit);
+            return page;
+        }
+    }
+    let drawn = render_page_rgba(page, pixel_per_pt);
+    let mut cache = poisoned_lock(&PREVIEW_PAGES);
+    cache.push_back((key, drawn.clone()));
+    let mut total: usize = cache.iter().map(|(_, p)| p.rgba.len()).sum();
+    while total > PREVIEW_CACHE_BYTES && cache.len() > 1 {
+        if let Some((_, old)) = cache.pop_front() {
+            total -= old.rgba.len();
+        }
+    }
+    drawn
+}
+
+/// Compile `root_file` for the preview without drawing any page: the laid-out
+/// document, for drawing the pages on screen and for click ↔ source mapping,
+/// and the compile's warnings in the same text format errors use.
+pub fn compile_for_preview(
     root_file: &Path,
-    pixel_per_pt: f32,
     overrides: &HashMap<PathBuf, String>,
     sys_inputs: &HashMap<String, String>,
     extra_root: Option<&Path>,
-) -> Result<(Vec<RenderedPage>, String, SyncMap), String> {
+) -> Result<(String, SyncMap), String> {
     let world = ZerkaloWorld::new(root_file, overrides.clone(), sys_inputs, extra_root)?;
     let (doc, warnings) = finish::<PagedDocument>(&world, typst::compile(&world))?;
-    // tiny-skia stores premultiplied RGBA; GdkPixbuf wants straight.
-    // Typst pages are opaque so this is usually identity, but pages with
-    // a transparent background would otherwise darken. See render_page_rgba.
-    let pages = render_preview_pages(doc.pages(), pixel_per_pt);
     Ok((
-        pages,
         warnings,
         SyncMap {
             world,
@@ -1339,6 +1336,28 @@ pub fn compile_to_rgba_pages(
             text: std::cell::OnceCell::new(),
         },
     ))
+}
+
+/// Compile `root_file` and return every page as raw RGBA pixels.
+///
+/// The live preview draws only the pages on screen (`compile_for_preview`
+/// and `preview_page`); this draws them all, for tests and tools that want
+/// the whole document as pictures.
+#[cfg(test)]
+pub fn compile_to_rgba_pages(
+    root_file: &Path,
+    pixel_per_pt: f32,
+    overrides: &HashMap<PathBuf, String>,
+    sys_inputs: &HashMap<String, String>,
+    extra_root: Option<&Path>,
+) -> Result<(Vec<RenderedPage>, String, SyncMap), String> {
+    let (warnings, sync) = compile_for_preview(root_file, overrides, sys_inputs, extra_root)?;
+    let pages = sync
+        .pages()
+        .iter()
+        .map(|page| render_page_rgba(page, pixel_per_pt))
+        .collect();
+    Ok((pages, warnings, sync))
 }
 
 // ── Preview ↔ source sync ────────────────────────────────────────────────────
@@ -1362,6 +1381,11 @@ pub struct SyncMap {
 }
 
 impl SyncMap {
+    /// The laid-out pages, for drawing the ones on screen.
+    pub fn pages(&self) -> &[typst_layout::Page] {
+        self.doc.pages()
+    }
+
     /// The page text for selecting and copying, read from the document on first use.
     pub fn text_layer(&self) -> &crate::preview_text::TextLayer {
         self.text
@@ -2669,6 +2693,34 @@ mod tests {
         let path = write_temp_typ("#panic(\"boom\")");
         let result = compile_document(&path, &HashMap::new(), &HashMap::new(), None);
         assert!(result.is_err(), "a failing document must report an error");
+    }
+
+    #[test]
+    fn a_page_is_laid_out_at_the_size_it_will_be_drawn() {
+        let path =
+            write_temp_typ("#set page(width: 101.3pt, height: 77.7pt)\nHi\n#pagebreak()\nThere");
+        let (_, sync) = compile_for_preview(&path, &HashMap::new(), &HashMap::new(), None).unwrap();
+        assert_eq!(sync.pages().len(), 2);
+        for ppp in [1.0f32, 2.0, 1.37] {
+            for page in sync.pages() {
+                let drawn = render_page_rgba(page, ppp);
+                assert_eq!(page_pixel_size(page, ppp), (drawn.width, drawn.height));
+            }
+        }
+    }
+
+    #[test]
+    fn a_page_drawn_for_the_preview_is_reused_not_drawn_again() {
+        let path = write_temp_typ("#set page(width: 91pt, height: 63pt)\nReused page");
+        let (_, first) =
+            compile_for_preview(&path, &HashMap::new(), &HashMap::new(), None).unwrap();
+        let (_, second) =
+            compile_for_preview(&path, &HashMap::new(), &HashMap::new(), None).unwrap();
+        let a = preview_page(&first.pages()[0], 1.5);
+        let b = preview_page(&second.pages()[0], 1.5);
+        assert!(std::sync::Arc::ptr_eq(&a.rgba, &b.rgba));
+        let c = preview_page(&second.pages()[0], 1.25);
+        assert!(!std::sync::Arc::ptr_eq(&a.rgba, &c.rgba));
     }
 
     #[test]

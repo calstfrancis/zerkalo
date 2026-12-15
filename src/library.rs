@@ -26,6 +26,22 @@ fn default_trash_dir() -> PathBuf {
     crate::config::zerkalo_data_dir().join("trash")
 }
 
+/// The shape of the library file this Zerkalo writes, kept in SQLite's
+/// `user_version`. A file at this version is opened as it is; an older one is
+/// brought up to date step by step and marked only once every step has taken;
+/// a newer one, from a later Zerkalo, is left exactly as it is.
+///
+/// Version 1 is the library as every release up to 0.73 left it once all its
+/// one-off changes had run: labels in place of tags and categories, the text
+/// index, authors, protected titles. A future change to the file adds a
+/// numbered step to `migrate` and moves this on.
+const SCHEMA_VERSION: i64 = 1;
+
+fn user_version(conn: &Connection) -> i64 {
+    conn.query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap_or(0)
+}
+
 fn labels_migrated(conn: &Connection) -> bool {
     conn.query_row(
         "SELECT value FROM meta WHERE key = 'labels_migrated'",
@@ -313,11 +329,21 @@ fn doc_cols_prefixed(prefix: &str) -> String {
 
 impl Library {
     pub fn open() -> SqlResult<Self> {
-        let dir = crate::config::zerkalo_data_dir();
+        Self::open_in(&crate::config::zerkalo_data_dir())
+    }
+
+    /// The library file kept in `dir`. Each call is its own connection, so the
+    /// window and the Library's worker can each hold one.
+    pub fn open_in(dir: &Path) -> SqlResult<Self> {
+        let dir = dir.to_path_buf();
         std::fs::create_dir_all(&dir).ok();
         let path = dir.join("library.sqlite");
         let conn = Connection::open(&path)?;
-        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
+        // Another connection (the Library's own worker, a second window) may be
+        // writing for a moment; wait for it rather than failing the change.
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;",
+        )?;
         // Tags and categories are about to be folded into labels. Keep a copy
         // of the library as it was, once, so nothing is lost if that goes
         // wrong or the change is unwelcome.
@@ -354,6 +380,93 @@ impl Library {
     }
 
     fn migrate(&self) -> SqlResult<()> {
+        let version = user_version(&self.conn);
+        if version > SCHEMA_VERSION {
+            tracing::warn!(
+                "Library: this file was last updated by a newer Zerkalo (version {version}); \
+                 opening it as it is"
+            );
+            return Ok(());
+        }
+        if version == SCHEMA_VERSION {
+            return Ok(());
+        }
+        self.migrate_to_v1()?;
+        if self.schema_is_v1() {
+            self.conn
+                .execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
+        } else {
+            tracing::warn!("Library: not every update to the file took; trying again next time");
+        }
+        Ok(())
+    }
+
+    /// Whether every one-off change `migrate_to_v1` makes is in place. Several
+    /// of them are allowed to fail and be tried again at the next start, so
+    /// the version is only written once this says they all took.
+    fn schema_is_v1(&self) -> bool {
+        let has_table = |name: &str| {
+            self.conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE name = ?1",
+                    [name],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap_or(0)
+                > 0
+        };
+        let has_column = |table: &str, column: &str| {
+            self.conn
+                .query_row(
+                    &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
+                    [column],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap_or(0)
+                > 0
+        };
+        let tables = [
+            "documents",
+            "projects",
+            "project_docs",
+            "doc_text",
+            "authors",
+            "doc_authors",
+            "categories",
+            "doc_categories",
+            "meta",
+            "labels",
+            "doc_labels",
+            "export_files",
+        ];
+        let columns = [
+            "pinned",
+            "deleted",
+            "trash_path",
+            "title_custom",
+            "words",
+            "indexed_mtime",
+            "indexed_len",
+        ];
+        let colour_nullable = self
+            .conn
+            .query_row(
+                "SELECT \"notnull\" FROM pragma_table_info('categories') WHERE name = 'color_hex'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(1)
+            == 0;
+        tables.iter().all(|t| has_table(t))
+            && columns.iter().all(|c| has_column("documents", c))
+            && has_column("categories", "parent")
+            && colour_nullable
+            && !labels_migration_pending(&self.conn)
+    }
+
+    /// Every change made to the library file before it carried a version,
+    /// each safe to run again on a file that already has it.
+    fn migrate_to_v1(&self) -> SqlResult<()> {
         self.conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS documents (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1512,7 +1625,14 @@ impl Library {
     /// A count that moves whenever anything in the library is written, however
     /// small — cheap to poll to learn "something may have changed".
     pub fn change_stamp(&self) -> i64 {
-        self.conn.total_changes() as i64
+        // `total_changes` counts this connection's own writes; `data_version`
+        // moves when another connection to the same file commits, so the
+        // Library's worker sees what the window changed and the other way round.
+        let others: i64 = self
+            .conn
+            .query_row("PRAGMA data_version", [], |r| r.get(0))
+            .unwrap_or(0);
+        (others << 32) ^ self.conn.total_changes() as i64
     }
 
     /// The library's own data, ready to write out. Documents in the Trash are
@@ -3833,6 +3953,60 @@ mod tests {
             trash_dir: work.path().join("trash"),
             authors: AuthorSync::default(),
         }
+    }
+
+    #[test]
+    fn a_new_library_is_marked_with_the_current_version() {
+        let lib = Library::open_in_memory();
+        assert_eq!(user_version(&lib.conn), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn an_old_library_is_brought_up_to_date_and_then_marked() {
+        let work = TempDir::new().unwrap();
+        let lib = legacy_library(&work);
+        assert_eq!(user_version(&lib.conn), 0);
+        lib.migrate().unwrap();
+        assert!(lib.schema_is_v1());
+        assert_eq!(user_version(&lib.conn), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_library_at_the_current_version_is_opened_as_it_is() {
+        let lib = Library::open_in_memory();
+        lib.conn.execute_batch("DROP TABLE export_files;").unwrap();
+        lib.migrate().unwrap();
+        assert!(!lib.schema_is_v1(), "a marked file isn't gone over again");
+    }
+
+    #[test]
+    fn an_unfinished_update_is_not_marked_and_is_tried_again() {
+        let lib = Library::open_in_memory();
+        lib.conn
+            .execute_batch("DROP TABLE export_files; PRAGMA user_version = 0;")
+            .unwrap();
+        lib.migrate().unwrap();
+        assert!(lib.schema_is_v1());
+        assert_eq!(user_version(&lib.conn), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_library_from_a_newer_zerkalo_is_left_alone() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA user_version = 7; CREATE TABLE documents (id INTEGER);")
+            .unwrap();
+        let lib = Library {
+            conn,
+            trash_dir: PathBuf::from("/nonexistent"),
+            authors: AuthorSync::default(),
+        };
+        lib.migrate().unwrap();
+        assert_eq!(user_version(&lib.conn), 7);
+        let tables: i64 = lib
+            .conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(tables, 1, "nothing was added to a newer file");
     }
 
     fn labels_of(lib: &Library, doc: i64) -> Vec<String> {
