@@ -19,6 +19,7 @@ pub mod find_bar;
 pub mod fond_print;
 pub mod font_manager;
 pub mod github_signin;
+pub mod hand_in_dialog;
 pub mod help_overlay;
 pub mod help_window;
 pub mod history_export;

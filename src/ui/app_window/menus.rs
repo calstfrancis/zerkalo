@@ -838,6 +838,74 @@ pub(super) fn wire_document_menus(ctx: &MenuCtx, menus: &Menus) {
         dialog.present();
     });
 
+    // ── Menu: Bible references and the hand-in check ────────────────────
+
+    let editor_for_tidy = ctx.editor_pane.clone();
+    let toast_for_tidy = ctx.toast_overlay.clone();
+    let menu_popover_for_tidy = ctx.menu_popover.clone();
+    menus.menu_tidy_refs_item.connect_clicked(move |_| {
+        menu_popover_for_tidy.popdown();
+        let Some(text) = editor_for_tidy.active_text() else {
+            return;
+        };
+        let edits = crate::scripture::tidy(&text);
+        let message = match edits.len() {
+            0 if crate::scripture::find(&text).is_empty() => {
+                "No Bible references found.".to_string()
+            }
+            0 => "Every Bible reference is already written the usual way.".to_string(),
+            n if editor_for_tidy.edit_active_text(&text, &edits) => format!(
+                "Tidied {n} Bible reference{}. Ctrl+Z puts {} back.",
+                if n == 1 { "" } else { "s" },
+                if n == 1 { "it" } else { "them" },
+            ),
+            _ => return,
+        };
+        toast_for_tidy.say(adw::Toast::new(&message));
+    });
+
+    let editor_for_index = ctx.editor_pane.clone();
+    let toast_for_index = ctx.toast_overlay.clone();
+    let menu_popover_for_index = ctx.menu_popover.clone();
+    menus.menu_scripture_index_item.connect_clicked(move |_| {
+        menu_popover_for_index.popdown();
+        let Some(text) = editor_for_index.active_text() else {
+            return;
+        };
+        let edits = crate::scripture::index_edits(&text);
+        let message = if edits.is_empty() {
+            "The index of ancient sources is already set up.".to_string()
+        } else if editor_for_index.edit_active_text(&text, &edits) {
+            let found = crate::scripture::find(&crate::scripture::apply(&text, &edits)).len();
+            format!(
+                "Index of ancient sources added at the end{}.",
+                match found {
+                    0 => ", ready for your first reference".to_string(),
+                    1 => " with 1 reference".to_string(),
+                    n => format!(" with {n} references"),
+                }
+            )
+        } else {
+            return;
+        };
+        toast_for_index.say(adw::Toast::new(&message));
+    });
+
+    let window_for_check = ctx.window.clone();
+    let editor_for_check = ctx.editor_pane.clone();
+    let preview_for_check = ctx.preview_pane.clone();
+    let toast_for_check = ctx.toast_overlay.clone();
+    let menu_popover_for_check = ctx.menu_popover.clone();
+    menus.menu_hand_in_check_item.connect_clicked(move |_| {
+        menu_popover_for_check.popdown();
+        super::super::hand_in_dialog::run(
+            &window_for_check,
+            &editor_for_check,
+            &preview_for_check,
+            &toast_for_check,
+        );
+    });
+
     // ── Sync button ─────────────────────────────────────────────────────
 
     let window_for_sync = ctx.window.clone();

@@ -967,6 +967,9 @@ impl AppWindow {
             let document_rows = [
                 menus.menu_reapply_template_item.clone(),
                 menus.menu_repair_markers_item.clone(),
+                menus.menu_tidy_refs_item.clone(),
+                menus.menu_scripture_index_item.clone(),
+                menus.menu_hand_in_check_item.clone(),
                 menus.menu_save_item.clone(),
                 menus.menu_save_as_item.clone(),
                 menus.menu_snapshots_item.clone(),
@@ -4335,6 +4338,9 @@ struct HamburgerItems {
     menu_refs_item: Button,
     menu_depgraph_item: Button,
     menu_table_item: Button,
+    menu_tidy_refs_item: Button,
+    menu_scripture_index_item: Button,
+    menu_hand_in_check_item: Button,
     menu_new_item: Button,
     menu_open_item: Button,
     menu_save_item: Button,
@@ -4384,6 +4390,27 @@ fn build_hamburger_menu_items() -> HamburgerItems {
         menu_refs_item: make_menu_item("Citations & bibliography…", None),
         menu_depgraph_item: make_menu_item("Project file map…", None),
         menu_table_item: make_menu_item("Insert table…", None),
+        menu_tidy_refs_item: {
+            let item = make_menu_item("Tidy Bible references", None);
+            item.set_tooltip_text(Some(
+                "Write references the usual short way: Rom 8:28–30, 1 Cor 13, and the book in full where it starts a sentence.",
+            ));
+            item
+        },
+        menu_scripture_index_item: {
+            let item = make_menu_item("Add index of ancient sources", None);
+            item.set_tooltip_text(Some(
+                "List every Bible reference at the end, in canonical order, with the pages it is on.",
+            ));
+            item
+        },
+        menu_hand_in_check_item: {
+            let item = make_menu_item("Check before handing in…", None);
+            item.set_tooltip_text(Some(
+                "Look for notes left in, unnumbered pages, narrow margins, sources missing details and letters that print as boxes.",
+            ));
+            item
+        },
         menu_new_item: make_menu_item("New blank document…", None),
         menu_open_item: make_menu_item("Open file…", None),
         menu_save_item: make_menu_item("Save", Some(&d(&kb.save))),

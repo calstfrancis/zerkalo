@@ -1361,7 +1361,7 @@ pub(crate) fn package_import(key: &str) -> Option<&'static str> {
 }
 
 /// Fonts that set pointed and cantillated Hebrew well, best first.
-const HEBREW_FONTS: &[&str] = &[
+pub(crate) const HEBREW_FONTS: &[&str] = &[
     "SBL Hebrew",
     "Ezra SIL",
     "Taamey Frank CLM",

@@ -191,6 +191,7 @@ mod tests {
             "I",
             "Ctrl",
             "Library",
+            "Bible",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {

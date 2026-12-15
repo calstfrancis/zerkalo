@@ -2461,6 +2461,29 @@ impl EditorPane {
         Some(buf.text(&s, &e, true).to_string())
     }
 
+    /// Makes edits worked out from [`Self::active_text`] (byte ranges, in
+    /// order, not overlapping) as one undo step. False when there is no
+    /// document open or its text has changed since.
+    pub fn edit_active_text(&self, from: &str, edits: &[(std::ops::Range<usize>, String)]) -> bool {
+        let Some((_, buf)) = self.active_view_buffer() else {
+            return false;
+        };
+        let (s, e) = buf.bounds();
+        if buf.text(&s, &e, true).as_str() != from {
+            return false;
+        }
+        let offset = |byte: usize| from[..byte].chars().count() as i32;
+        buf.begin_user_action();
+        for (range, new) in edits.iter().rev() {
+            let mut start = buf.iter_at_offset(offset(range.start));
+            let mut end = buf.iter_at_offset(offset(range.end));
+            buf.delete(&mut start, &mut end);
+            buf.insert(&mut start, new);
+        }
+        buf.end_user_action();
+        true
+    }
+
     pub fn all_tab_texts(&self) -> Vec<(PathBuf, String)> {
         self.state
             .borrow()
