@@ -874,30 +874,43 @@ pub fn index_helper() -> String {
   body
 }}
 #let index-of-ancient-sources(title: [Index of Ancient Sources]) = context {{
+  // Bible references, and Josephus, Philo, rabbinic and early Christian works
+  // cited with the ancient sources helper's #src, which describe themselves.
   let found = query(<zk-scripture>)
-  if found.len() == 0 {{ return }}
-  let entries = (:)
+  let others = query(<zk-ancient>)
+  if found.len() + others.len() == 0 {{ return }}
+  let page-of(loc) = {{
+    let pattern = loc.page-numbering()
+    numbering(if pattern == none {{ "1" }} else {{ pattern }}, ..counter(page).at(loc))
+  }}
+  let items = ()
   for f in found {{
     let v = f.value
     let spec = v.spec.replace(regex("[-—]"), "–").replace(".", ":")
     let label = zk-scripture-books.at(v.book).at(0) + " " + spec
     let n = spec.match(regex("^(\\d+)(?::(\\d+))?"))
     let key = v.book * 1000000 + int(n.captures.at(0)) * 1000 + if n.captures.at(1) == none {{ 0 }} else {{ int(n.captures.at(1)) }}
-    let loc = f.location()
-    let pattern = loc.page-numbering()
-    let page = numbering(if pattern == none {{ "1" }} else {{ pattern }}, ..counter(page).at(loc))
-    let e = entries.at(label, default: (key: key, book: v.book, label: label, pages: ()))
+    let part = zk-scripture-parts.filter(x => x.at(0) <= v.book).last().at(1)
+    items.push((id: label, key: key, part: part, label: label, loc: f.location()))
+  }}
+  for f in others {{
+    let v = f.value
+    items.push((id: v.id, key: v.key, part: v.part, label: v.short, loc: f.location()))
+  }}
+  let entries = (:)
+  for it in items {{
+    let e = entries.at(it.id, default: (key: it.key, part: it.part, label: it.label, pages: ()))
+    let page = page-of(it.loc)
     if page not in e.pages {{ e.pages.push(page) }}
-    entries.insert(label, e)
+    entries.insert(it.id, e)
   }}
   heading(numbering: none, title)
   zk-scripture-quiet.update(true)
   let part = none
   for e in entries.values().sorted(key: e => e.key) {{
-    let p = zk-scripture-parts.filter(x => x.at(0) <= e.book).last()
-    if p != part {{
-      part = p
-      heading(level: 2, numbering: none, outlined: false, bookmarked: false, p.at(1))
+    if e.part != part {{
+      part = e.part
+      heading(level: 2, numbering: none, outlined: false, bookmarked: false, part)
     }}
     block(spacing: 0.5em, e.label + box(width: 1fr, repeat(gap: 0.3em)[.]) + e.pages.join(", "))
   }}
@@ -949,7 +962,7 @@ fn helper_end(text: &str) -> Option<usize> {
 
 /// Where the document's setup ends: before Zerkalo's template end marker,
 /// or else after the opening run of `#import`/`#set`/`#let`/`#show` lines.
-fn setup_end(text: &str) -> usize {
+pub(crate) fn setup_end(text: &str) -> usize {
     if let Some(p) = text.find("// ZERKALO-TEMPLATE-END") {
         return text[..p].rfind('\n').map_or(0, |nl| nl + 1);
     }

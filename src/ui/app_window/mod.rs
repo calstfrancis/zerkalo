@@ -975,6 +975,7 @@ impl AppWindow {
                 menus.menu_repair_markers_item.clone(),
                 menus.menu_tidy_refs_item.clone(),
                 menus.menu_scripture_index_item.clone(),
+                menus.menu_ancient_item.clone(),
                 menus.menu_hand_in_check_item.clone(),
                 menus.menu_save_item.clone(),
                 menus.menu_save_as_item.clone(),
@@ -4274,6 +4275,7 @@ struct HamburgerItems {
     menu_table_item: Button,
     menu_tidy_refs_item: Button,
     menu_scripture_index_item: Button,
+    menu_ancient_item: Button,
     menu_hand_in_check_item: Button,
     menu_new_item: Button,
     menu_open_item: Button,
@@ -4334,7 +4336,14 @@ fn build_hamburger_menu_items() -> HamburgerItems {
         menu_scripture_index_item: {
             let item = make_menu_item("Add index of ancient sources", None);
             item.set_tooltip_text(Some(
-                "List every Bible reference at the end, in canonical order, with the pages it is on.",
+                "List every Bible reference at the end, in canonical order, with the pages it is on, followed by Josephus, Philo, rabbinic and early Christian works.",
+            ));
+            item
+        },
+        menu_ancient_item: {
+            let item = make_menu_item("Add ancient sources helper", None);
+            item.set_tooltip_text(Some(
+                "Cite Josephus, Philo, the Mishnah and Talmuds, and early Christian writers the SBL way with #src(\"Ant.\", \"18.116\"), with a list of the abbreviations you used.",
             ));
             item
         },

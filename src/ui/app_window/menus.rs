@@ -891,6 +891,25 @@ pub(super) fn wire_document_menus(ctx: &MenuCtx, menus: &Menus) {
         toast_for_index.say(adw::Toast::new(&message));
     });
 
+    let editor_for_ancient = ctx.editor_pane.clone();
+    let toast_for_ancient = ctx.toast_overlay.clone();
+    let menu_popover_for_ancient = ctx.menu_popover.clone();
+    menus.menu_ancient_item.connect_clicked(move |_| {
+        menu_popover_for_ancient.popdown();
+        let Some(text) = editor_for_ancient.active_text() else {
+            return;
+        };
+        let edits = crate::ancient::helper_edits(&text);
+        let message = if edits.is_empty() {
+            "The ancient sources helper is already set up."
+        } else if editor_for_ancient.edit_active_text(&text, &edits) {
+            "Ancient sources helper added. Write #src(\"Ant.\", \"18.116\") to cite a work; the abbreviations list goes before the bibliography."
+        } else {
+            return;
+        };
+        toast_for_ancient.say(adw::Toast::new(message));
+    });
+
     let window_for_check = ctx.window.clone();
     let editor_for_check = ctx.editor_pane.clone();
     let preview_for_check = ctx.preview_pane.clone();
