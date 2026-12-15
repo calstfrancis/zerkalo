@@ -317,7 +317,8 @@ jobs:
 
       # Manual runs have no pushed tag, so create it (and the GitHub Release release.yml would
       # have made from it) here, once the flatpak is safely published. Tag-triggered runs skip
-      # this: the tag, and release.yml, already exist. A tag that already exists is left alone.
+      # this: the tag, and release.yml, already exist. An existing release is left alone; an
+      # existing tag without one gets its release.
       - name: Tag and create the GitHub Release (manual runs)
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -325,9 +326,15 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          if gh release view "$TAG" >/dev/null 2>&1 \
-            || git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
-            echo "$TAG already exists — leaving it alone."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — leaving it alone."
+            exit 0
+          fi
+          # A tag without a release: the auto-tagged run tagged it, then its build failed.
+          # Make the release for that tag rather than moving it.
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag \
+              --title "Zerkalo $TAG" --notes-file RELEASE.md screenshots/*.png
             exit 0
           fi
           gh release create "$TAG" --target "$GITHUB_SHA" \

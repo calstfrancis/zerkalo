@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
+  # For a tag that exists but has no GitHub Release yet, such as one the Flatpak
+  # workflow tagged before its build failed and was published by a manual run.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to make the GitHub Release for, e.g. v0.74.0"
+        required: true
 
 jobs:
   release:
@@ -13,10 +20,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "Zerkalo ${{ github.ref_name }}"
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: "Zerkalo ${{ github.event.inputs.tag || github.ref_name }}"
           body_path: RELEASE.md
           files: screenshots/*.png
