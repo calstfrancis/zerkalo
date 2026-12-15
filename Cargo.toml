@@ -12,7 +12,6 @@ gtk4 = { version = "0.11", features = ["v4_10"] }
 libadwaita = { version = "0.9", features = ["v1_5"] }
 sourceview5 = { version = "0.11", features = ["gtk_v4_10"] }
 glib = "0.22"
-tokio = { version = "1", features = ["rt"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 toml = "0.8"
@@ -56,7 +55,6 @@ typst-html = "0.15"
 typst-ide = "0.15"
 typst-kit = { version = "0.15", features = ["embedded-fonts", "scan-fonts", "system-packages", "universe-packages", "system-downloader"] }
 url = "2"
-ashpd = { version = "0.13.13", default-features = false, features = ["print", "tokio"] }
 # The Fond print window, from fond-core.
 fond-print = { git = "https://github.com/calstfrancis/fond-core", rev = "4a8581634560eed15fccc00ef7f0ff9f21beaf43" }
 lopdf = { version = "0.44.0", default-features = false }

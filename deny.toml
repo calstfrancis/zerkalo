@@ -1,0 +1,44 @@
+# cargo-deny: what Zerkalo may depend on. Run with `cargo deny check`.
+# Security advisories are reported by the separate Security audit workflow
+# (cargo-audit), so this file checks licences, banned crates and sources.
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]
+
+[licenses]
+# Licences that let Zerkalo, MIT-licensed, be shipped with these crates in it.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "CC0-1.0",
+    "0BSD",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+# Several crates come in two versions through different dependents (the
+# review lists them); that costs build time, not correctness.
+multiple-versions = "allow"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The Fond suite's own shared crates.
+allow-git = [
+    "https://github.com/calstfrancis/fond-core",
+    "https://github.com/calstfrancis/kartoteka",
+    "https://github.com/calstfrancis/skrizhal",
+]

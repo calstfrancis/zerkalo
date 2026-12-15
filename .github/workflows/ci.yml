@@ -17,6 +17,16 @@ jobs:
       - name: Check the shared stylesheet has not drifted
         run: ./check-fond-style.sh
 
+  dependency-policy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Licences, duplicate bans and allowed sources, as set in deny.toml.
+      # Advisories are left to the Security audit workflow.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses bans sources
+
   build:
     runs-on: ubuntu-24.04
 
