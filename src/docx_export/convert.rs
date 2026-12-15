@@ -40,6 +40,9 @@ pub struct Fmt {
     pub strike: bool,
     pub code: bool,
     pub link: Option<usize>,
+    /// Text of the `n`th citation link, in reading order (a note read where
+    /// its mark is), counted in `Doc::cite_links`.
+    pub cite: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -48,6 +51,10 @@ pub enum Run {
     NoteRef(usize),
     Break,
     Image(usize),
+    /// The start of a Word field (a Zotero citation or bibliography): its
+    /// instruction, then the runs it shows up to [`Run::FieldEnd`].
+    FieldBegin(String),
+    FieldEnd,
 }
 
 #[derive(Debug, Clone)]
@@ -161,6 +168,13 @@ pub struct Doc {
     pub links: Vec<String>,
     pub lists: Vec<ListKind>,
     pub warnings: Vec<String>,
+    /// The bibliography entry each citation link points at, in reading order.
+    pub cite_links: Vec<String>,
+    /// Every `cite` in the document, in document order: key and supplement as
+    /// plain text, from the export's `zk-cites` probe.
+    pub cites: Vec<(String, String)>,
+    /// Zotero's document preferences, when the citations became Zotero fields.
+    pub zotero_pref: Option<String>,
 }
 
 pub fn convert(root: &Element) -> Doc {
@@ -171,6 +185,7 @@ pub fn convert(root: &Element) -> Doc {
         prev_was_para: false,
         unsupported: 0,
         dropped_images: 0,
+        bib_ids: Default::default(),
     };
     let mut probe = None;
     find_meta(root, "zk-style", &mut probe);
@@ -190,6 +205,26 @@ pub fn convert(root: &Element) -> Doc {
             }
         }
         cx.doc.style.bib_spacing = leading.zip(spacing);
+    }
+    let mut cites = None;
+    find_meta(root, "zk-cites", &mut cites);
+    cx.doc.cites = cites
+        .iter()
+        .flat_map(|c| c.split('\u{e001}'))
+        .filter(|c| !c.is_empty())
+        .map(|c| {
+            let (key, supplement) = c.split_once('\u{e000}').unwrap_or((c, ""));
+            (key.to_string(), supplement.trim().to_string())
+        })
+        .collect();
+    if let Some(bib) = find(root, &|e| e.attr("role") == Some("doc-bibliography")) {
+        let mut items = Vec::new();
+        gather(bib, "li", &mut items);
+        cx.bib_ids = items
+            .iter()
+            .filter_map(|li| li.attr("id"))
+            .map(str::to_string)
+            .collect();
     }
     cx.doc.title = find(root, &|e| e.tag == "title")
         .map(|t| t.text().trim().to_string())
@@ -225,6 +260,8 @@ struct Cx {
     prev_was_para: bool,
     unsupported: usize,
     dropped_images: usize,
+    /// Ids of the bibliography's entries, which citation links point at.
+    bib_ids: std::collections::HashSet<String>,
 }
 
 fn find<'a>(e: &'a Element, pred: &dyn Fn(&Element) -> bool) -> Option<&'a Element> {
@@ -699,6 +736,17 @@ impl Cx {
             "u" => f.underline = true,
             "s" | "del" | "strike" => f.strike = true,
             "code" | "kbd" | "samp" => f.code = true,
+            "a" if e
+                .attr("href")
+                .and_then(|h| h.strip_prefix('#'))
+                .is_some_and(|id| self.bib_ids.contains(id)) =>
+            {
+                f.cite = Some(self.doc.cite_links.len() as u32);
+                let href = e.attr("href").unwrap_or_default();
+                self.doc
+                    .cite_links
+                    .push(href.trim_start_matches('#').to_string());
+            }
             "a" => {
                 if let Some(href) = e.attr("href").filter(|h| !h.starts_with('#')) {
                     self.doc.links.push(href.to_string());

@@ -24,7 +24,10 @@ pub fn write(doc: &Doc, looks: &HeadingLooks, target: Target) -> Result<Vec<u8>,
         "[Content_Types].xml".into(),
         content_types(doc, target).into_bytes(),
     ));
-    parts.push(("_rels/.rels".into(), ROOT_RELS.as_bytes().to_vec()));
+    parts.push(("_rels/.rels".into(), root_rels(doc).into_bytes()));
+    if let Some(pref) = &doc.zotero_pref {
+        parts.push(("docProps/custom.xml".into(), custom_xml(pref).into_bytes()));
+    }
     parts.push(("docProps/core.xml".into(), core_xml(doc).into_bytes()));
     parts.push(("docProps/app.xml".into(), APP_XML.as_bytes().to_vec()));
     parts.push(("word/document.xml".into(), body.into_bytes()));
@@ -454,6 +457,14 @@ fn write_runs(
                 }
             },
             Run::Break => out.push_str("<w:r><w:br/></w:r>"),
+            Run::FieldBegin(instr) => {
+                let _ = write!(
+                    out,
+                    r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#,
+                    esc(instr)
+                );
+            }
+            Run::FieldEnd => out.push_str(r#"<w:r><w:fldChar w:fldCharType="end"/></w:r>"#),
             Run::Image(idx) => {
                 if let Some(img) = doc.images.get(*idx) {
                     ids.next += 1;
@@ -1070,6 +1081,9 @@ fn content_types(doc: &Doc, target: Target) -> String {
     ] {
         let _ = write!(out, r#"<Override PartName="{part}" ContentType="{ty}"/>"#);
     }
+    if doc.zotero_pref.is_some() {
+        out.push_str(r#"<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/>"#);
+    }
     if let Some((name, _)) = page_number_part(doc, target) {
         let kind = name.trim_end_matches("1.xml");
         let _ = write!(
@@ -1087,6 +1101,34 @@ fn core_xml(doc: &Doc) -> String {
         r#"{XML_DECL}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>{title}</dc:title><dc:language>{}</dc:language></cp:coreProperties>"#,
         esc(&doc.style.lang)
     )
+}
+
+fn root_rels(doc: &Doc) -> String {
+    if doc.zotero_pref.is_none() {
+        return ROOT_RELS.to_string();
+    }
+    ROOT_RELS.replace(
+        "</Relationships>",
+        r#"<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>"#,
+    )
+}
+
+/// Zotero's document preferences, as the custom properties its plugin reads.
+fn custom_xml(pref: &str) -> String {
+    let mut out = format!(
+        r#"{XML_DECL}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">"#
+    );
+    for (i, chunk) in super::zotero::pref_chunks(pref).iter().enumerate() {
+        let _ = write!(
+            out,
+            r#"<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="{}" name="ZOTERO_PREF_{}"><vt:lpwstr>{}</vt:lpwstr></property>"#,
+            i + 2,
+            i + 1,
+            esc(chunk)
+        );
+    }
+    out.push_str("</Properties>");
+    out
 }
 
 const ROOT_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

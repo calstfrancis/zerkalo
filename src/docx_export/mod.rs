@@ -12,6 +12,7 @@ mod convert;
 mod html;
 mod package;
 mod source;
+mod zotero;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -49,9 +50,24 @@ pub fn export(
     overrides.insert(root_file.to_path_buf(), prepared);
     let html =
         crate::compiler::compile_to_html_for_export(root_file, &overrides, sys_inputs, extra_root)?;
-    let doc = convert::convert(&html::parse(&html));
+    let mut doc = convert::convert(&html::parse(&html));
+    let mut zotero_note = None;
+    if target == Target::Submission {
+        let libraries = zotero::libraries(root_file, &overrides, extra_root);
+        let style = zotero::style_of(root_file, &content);
+        zotero_note = match zotero::attach(&mut doc, &libraries, style) {
+            Ok(0) => None,
+            Ok(n) => Some(format!(
+                "{n} citation{} work with Zotero's Word plugin, so whoever has the file can \
+                 restyle or edit them",
+                if n == 1 { "" } else { "s" }
+            )),
+            Err(why) => Some(why),
+        };
+    }
     let bytes = package::write(&doc, &looks, target)?;
     let mut notes = doc.warnings;
+    notes.extend(zotero_note);
     if target == Target::Submission && doc.style.page_number == convert::PageNumber::None {
         notes.push("The document shows no page numbers, so neither does the Word file".into());
     }
@@ -320,5 +336,114 @@ More text.
         let out = export(&src, &HashMap::new(), &HashMap::new(), None, target).unwrap();
         std::fs::write(std::env::var("ZKDOCX_OUT").unwrap(), out.bytes).unwrap();
         eprintln!("notes: {:?}", out.notes);
+    }
+
+    /// The JSON of every Zotero citation field in `xml`, in order.
+    fn zotero_citations(xml: &str) -> Vec<serde_json::Value> {
+        xml.match_indices("ADDIN ZOTERO_ITEM CSL_CITATION ")
+            .map(|(i, m)| {
+                let rest = &xml[i + m.len()..];
+                let json = &rest[..rest.find("</w:instrText>").unwrap()];
+                let json = json
+                    .trim_end()
+                    .replace("&quot;", "\"")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&amp;", "&");
+                serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}: {json}"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_word_file_to_hand_in_keeps_its_citations_live_for_zotero() {
+        let path = project("zotero_notes", DOC);
+        let out = export(
+            &path,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+            Target::Submission,
+        )
+        .unwrap();
+        let notes = part(&out.bytes, "word/footnotes.xml");
+        let fields = zotero_citations(&notes);
+        assert_eq!(fields.len(), 2, "{notes}");
+        let first = &fields[0];
+        assert_eq!(first["properties"]["noteIndex"], 1);
+        let item = &first["citationItems"][0]["itemData"];
+        assert_eq!(item["citation-key"], "a");
+        assert_eq!(item["title"], "First");
+        assert_eq!(item["author"][0]["family"], "Alpha");
+        assert_eq!(item["issued"]["date-parts"][0][0], 2001);
+        assert_eq!(fields[1]["citationItems"][0]["itemData"]["title"], "Second");
+        // What Zotero recorded matches what the field shows, full stop included.
+        let shown = first["properties"]["plainCitation"].as_str().unwrap();
+        assert!(
+            shown.starts_with("Ann Alpha") && shown.ends_with('.'),
+            "{shown}"
+        );
+        assert_eq!(notes.matches(r#"w:fldCharType="begin""#).count(), 2);
+        assert_eq!(notes.matches(r#"w:fldCharType="end""#).count(), 2);
+        let body = part(&out.bytes, "word/document.xml");
+        assert!(body.contains("ADDIN ZOTERO_BIBL"), "{body}");
+        assert_eq!(body.matches(r#"w:fldCharType="begin""#).count(), 1);
+        assert_eq!(body.matches(r#"w:fldCharType="end""#).count(), 1);
+        let custom = part(&out.bytes, "docProps/custom.xml");
+        assert!(custom.contains("ZOTERO_PREF_1"), "{custom}");
+        assert!(custom.contains("chicago"), "{custom}");
+        assert!(custom.contains("noteType"), "{custom}");
+        assert!(part(&out.bytes, "_rels/.rels").contains("docProps/custom.xml"));
+        assert!(part(&out.bytes, "[Content_Types].xml").contains("/docProps/custom.xml"));
+        assert!(
+            out.notes.iter().any(|n| n.contains("Zotero")),
+            "{:?}",
+            out.notes
+        );
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn grouped_author_date_citations_are_one_zotero_citation_with_their_pages() {
+        let path = project(
+            "zotero_ad",
+            "Claim @a[p. 12] and more @a @b.\n\n#bibliography(\"refs.bib\", style: \"chicago-author-date\")\n",
+        );
+        let out = export(
+            &path,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+            Target::Submission,
+        )
+        .unwrap();
+        let body = part(&out.bytes, "word/document.xml");
+        let fields = zotero_citations(&body);
+        assert_eq!(fields.len(), 2, "{body}");
+        assert_eq!(fields[0]["citationItems"][0]["locator"], "12");
+        assert_eq!(fields[0]["citationItems"][0]["label"], "page");
+        assert_eq!(fields[0]["properties"]["noteIndex"], 0);
+        let shown = fields[0]["properties"]["plainCitation"].as_str().unwrap();
+        assert!(shown.starts_with('(') && shown.ends_with(')'), "{shown}");
+        assert_eq!(fields[1]["citationItems"].as_array().unwrap().len(), 2);
+        let custom = part(&out.bytes, "docProps/custom.xml");
+        assert!(custom.contains("chicago-author-date") && !custom.contains("noteType"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn only_the_file_to_hand_in_has_zotero_fields() {
+        let path = project("zotero_indesign", DOC);
+        let out = export(
+            &path,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+            Target::InDesign,
+        )
+        .unwrap();
+        assert!(!part(&out.bytes, "word/footnotes.xml").contains("ZOTERO"));
+        assert!(!part(&out.bytes, "word/document.xml").contains("ZOTERO"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 }

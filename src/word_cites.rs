@@ -48,7 +48,7 @@ pub fn set_counts_citations(content: &str, count: bool) -> String {
 /// The `style:` of the document's `#bibliography(...)` call — live, or in the
 /// commented-out line a templated document starts with — looking through the
 /// files it includes when the active file has none (a chapter rarely does).
-fn style_name(content: &str, doc: &Path, project_root: Option<&Path>) -> Option<String> {
+pub(crate) fn style_name(content: &str, doc: &Path, project_root: Option<&Path>) -> Option<String> {
     let find = |text: &str| -> Option<String> {
         crate::styles::find_bibliography_style(text)
             .map(str::to_string)
@@ -69,7 +69,11 @@ fn style_name(content: &str, doc: &Path, project_root: Option<&Path>) -> Option<
     })
 }
 
-fn load_style(name: &str, doc: &Path, project_root: Option<&Path>) -> Option<IndependentStyle> {
+pub(crate) fn load_style(
+    name: &str,
+    doc: &Path,
+    project_root: Option<&Path>,
+) -> Option<IndependentStyle> {
     if name.to_ascii_lowercase().ends_with(".csl") {
         let named = Path::new(name);
         let path = if named.is_absolute() {
@@ -133,7 +137,7 @@ impl CitationWords {
     }
 }
 
-fn read_library(path: &Path) -> Option<hayagriva::Library> {
+pub(crate) fn read_library(path: &Path) -> Option<hayagriva::Library> {
     let text = crate::bib_live::read(path).ok()?;
     let is_yaml = path
         .extension()

@@ -122,8 +122,26 @@ pub fn prepare(content: &str) -> (String, HeadingLooks) {
     }
     out.push_str(&content[last..]);
     out.push_str(STYLE_PROBE);
+    out.push_str(CITE_PROBE);
     (out, looks)
 }
+
+/// Put after [`STYLE_PROBE`], whose `zk-plain` it uses: every citation's key and
+/// supplement in document order, so the Word export can tell which link is which
+/// citation (see `zotero`). Private-use characters keep them apart. Two citations of
+/// the same source with the same pages in one footnote count once, which also
+/// drops the second sight of a citation inside a footnote in a note style.
+const CITE_PROBE: &str = r#"
+#context {
+  // A note style sees a citation written inside a footnote twice; it printed once.
+  let seen = ()
+  for c in query(cite) {
+    let id = (str(c.key), zk-plain(c.supplement).replace("\n", " "), counter(footnote).at(c.location()))
+    if seen.len() == 0 or seen.last() != id { seen.push(id) }
+  }
+  html.elem("meta", attrs: (name: "zk-cites", content: seen.map(c => c.at(0) + "\u{e000}" + c.at(1)).join("\u{e001}", default: "")))
+}
+"#;
 
 /// Put first, so it wraps every bibliography: reports the line spacing the
 /// document's own rules give the bibliography, which often differs from the body's
