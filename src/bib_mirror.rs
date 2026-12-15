@@ -157,24 +157,27 @@ pub fn sync(source: &Path, target: &Path) -> std::io::Result<bool> {
 }
 
 /// A free file name beside the project's documents for a frozen copy of the
-/// bibliography cited by `doc`.
-pub fn frozen_path_for(project_root: &Path, doc: &Path) -> PathBuf {
+/// bibliography cited by `doc`, in the same format as `source`: a YAML or
+/// Kartoteka library freezes to YAML, which keeps every field (short titles,
+/// translators, series, name particles); a `.bib` freezes to `.bib`.
+pub fn frozen_path_for(project_root: &Path, doc: &Path, source: &Path) -> PathBuf {
+    let ext = if is_yaml(source) { "yaml" } else { "bib" };
     let stem = doc
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("document");
-    let base = project_root.join(format!("{stem}-references.bib"));
+    let base = project_root.join(format!("{stem}-references.{ext}"));
     if !base.exists() || is_ours(&base) {
         return base;
     }
     (2..)
-        .map(|n| project_root.join(format!("{stem}-references-{n}.bib")))
+        .map(|n| project_root.join(format!("{stem}-references-{n}.{ext}")))
         .find(|p| !p.exists() || is_ours(p))
         .expect("an unused name exists")
 }
 
-/// Writes `target` holding only the `keys` cited from `source`, as `.bib`.
-/// Returns how many entries it holds.
+/// Writes `target` holding only the `keys` cited from `source`, in the
+/// target's format (see `frozen_path_for`). Returns how many entries it holds.
 pub fn freeze(
     source: &Path,
     keys: &std::collections::BTreeSet<String>,
@@ -187,8 +190,12 @@ pub fn freeze(
             target.display()
         ));
     }
-    let exported =
-        crate::cited_refs::export_cited(source, keys, crate::cited_refs::RefFormat::Bib)?;
+    let format = if is_yaml(target) {
+        crate::cited_refs::RefFormat::Yaml
+    } else {
+        crate::cited_refs::RefFormat::Bib
+    };
+    let exported = crate::cited_refs::export_cited(source, keys, format)?;
     let text = with_marker(
         target,
         FROZEN,
@@ -309,7 +316,7 @@ mod tests {
             "@book{a, title={A}}\n@book{b, title={B}}\n@book{c, title={C}}\n",
         );
         let keys: std::collections::BTreeSet<String> = ["a", "c"].map(String::from).into();
-        let target = frozen_path_for(proj.path(), Path::new("/x/essay.typ"));
+        let target = frozen_path_for(proj.path(), Path::new("/x/essay.typ"), &src);
         assert_eq!(target, proj.path().join("essay-references.bib"));
         assert_eq!(freeze(&src, &keys, &target, "essay.typ").unwrap(), 2);
         let text = std::fs::read_to_string(&target).unwrap();
@@ -320,8 +327,32 @@ mod tests {
         let theirs = write(proj.path(), "x-references.bib", "@book{mine,}\n");
         assert!(freeze(&src, &keys, &theirs, "x").is_err());
         assert_eq!(
-            frozen_path_for(proj.path(), Path::new("/p/x.typ")),
+            frozen_path_for(proj.path(), Path::new("/p/x.typ"), &src),
             proj.path().join("x-references-2.bib")
         );
+    }
+
+    #[test]
+    fn a_yaml_library_freezes_to_yaml_and_keeps_every_field() {
+        let proj = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let src = write(
+            out.path(),
+            "library.yaml",
+            "barth:\n  type: book\n  title:\n    value: Church Dogmatics\n    short: CD\n  author: [\"Barth, Karl\"]\n  affiliated:\n    - role: translator\n      names: [\"Bromiley, G. W.\"]\n  publisher: T&T Clark\n  date: 1956\n\
+             other:\n  type: book\n  title: Other\n",
+        );
+        let keys: std::collections::BTreeSet<String> = ["barth"].map(String::from).into();
+        let target = frozen_path_for(proj.path(), Path::new("/x/essay.typ"), &src);
+        assert_eq!(target, proj.path().join("essay-references.yaml"));
+        assert_eq!(freeze(&src, &keys, &target, "essay.typ").unwrap(), 1);
+        let text = std::fs::read_to_string(&target).unwrap();
+        assert!(text.starts_with("# zerkalo-frozen:"), "{text}");
+        assert!(text.contains("short: CD"), "{text}");
+        assert!(text.contains("Bromiley"), "{text}");
+        assert!(text.contains("T&T Clark"), "{text}");
+        assert!(!text.contains("Other"), "{text}");
+        let lib = hayagriva::io::from_yaml_str(&text).unwrap();
+        assert_eq!(lib.len(), 1);
     }
 }

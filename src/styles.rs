@@ -73,7 +73,7 @@ fn style_code(key: &str) -> String {
         String::new()
     };
     format!(
-        "#set text(size: {size}, font: \"Times New Roman\", lang: \"{}\")\n{}\n{page}{numbering_rule}\n{headings}",
+        "#set text(size: {size}, lang: \"{}\")\n{}\n{page}{numbering_rule}\n{headings}",
         spec.lang,
         par_rule(key, leading)
     )
@@ -352,25 +352,30 @@ pub(crate) fn find_bibliography_style(content: &str) -> Option<&str> {
 }
 
 const COMBINE_MARKER: &str = "// zerkalo-citations: combined";
+const SEPARATE_MARKER: &str = "// zerkalo-citations: separate";
 
-/// Whether the document asks for serial citations (`@a @b @c`) to follow its
-/// citation style — for Chicago notes, one footnote listing every source,
-/// separated by semicolons — instead of Zerkalo's one-footnote-per-source
-/// default. Stored in the document itself so every compile path (preview,
-/// export, print, the Library window) honours it.
+/// Whether serial citations (`@a @b @c`) follow the document's citation
+/// style — for Chicago, Turabian and SBL notes, one footnote listing every
+/// source, separated by semicolons, which is what those manuals ask for.
+/// That is the default. A document can ask for one footnote per source
+/// instead (`text¹,²,³`) with the separate marker. Stored in the document
+/// itself so every compile path (preview, export, print, the Library window)
+/// honours it. The older combined marker still reads as combined.
 pub fn combines_serial_citations(content: &str) -> bool {
-    content.lines().any(|l| l.trim() == COMBINE_MARKER)
+    !content.lines().any(|l| l.trim() == SEPARATE_MARKER)
 }
 
-/// Adds or removes the marker `combines_serial_citations` looks for, placed
-/// just above the `#bibliography(...)` line (or at the top without one).
+/// Adds or removes the separate marker that `combines_serial_citations`
+/// looks for, placed just above the `#bibliography(...)` line (or at the top
+/// without one). Any older combined marker is dropped either way, since
+/// combining is now the default.
 pub fn set_combine_serial_citations(content: &str, combine: bool) -> String {
     let trailing_nl = content.ends_with('\n');
     let mut lines: Vec<&str> = content
         .lines()
-        .filter(|l| l.trim() != COMBINE_MARKER)
+        .filter(|l| l.trim() != COMBINE_MARKER && l.trim() != SEPARATE_MARKER)
         .collect();
-    if combine {
+    if !combine {
         let at = lines
             .iter()
             .position(|l| {
@@ -380,7 +385,7 @@ pub fn set_combine_serial_citations(content: &str, combine: bool) -> String {
                     .starts_with("#bibliography(")
             })
             .unwrap_or(0);
-        lines.insert(at, COMBINE_MARKER);
+        lines.insert(at, SEPARATE_MARKER);
     }
     let mut out = lines.join("\n");
     if trailing_nl {
@@ -527,15 +532,25 @@ mod combine_marker_tests {
     #[test]
     fn combine_marker_round_trips_beside_the_bibliography() {
         let doc = "= Title\n#bibliography(\"refs.bib\")\nText @a @b.\n";
-        assert!(!combines_serial_citations(doc));
-        let on = set_combine_serial_citations(doc, true);
-        assert!(combines_serial_citations(&on));
+        assert!(combines_serial_citations(doc), "combined is the default");
+        let off = set_combine_serial_citations(doc, false);
+        assert!(!combines_serial_citations(&off));
         assert_eq!(
-            on,
-            "= Title\n// zerkalo-citations: combined\n#bibliography(\"refs.bib\")\nText @a @b.\n"
+            off,
+            "= Title\n// zerkalo-citations: separate\n#bibliography(\"refs.bib\")\nText @a @b.\n"
         );
-        assert_eq!(set_combine_serial_citations(&on, true), on);
-        assert_eq!(set_combine_serial_citations(&on, false), doc);
+        assert_eq!(set_combine_serial_citations(&off, false), off);
+        assert_eq!(set_combine_serial_citations(&off, true), doc);
+    }
+
+    #[test]
+    fn an_old_combined_marker_still_combines_and_is_tidied_away() {
+        let old = "// zerkalo-citations: combined\n#bibliography(\"refs.bib\")\n";
+        assert!(combines_serial_citations(old));
+        assert_eq!(
+            set_combine_serial_citations(old, true),
+            "#bibliography(\"refs.bib\")\n"
+        );
     }
 }
 

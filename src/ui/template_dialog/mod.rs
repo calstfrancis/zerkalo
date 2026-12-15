@@ -167,12 +167,12 @@ const LANGUAGES: &[(&str, &str, &str)] = &[
     (
         "lang_he",
         "Hebrew",
-        "RTL — sets dir:rtl and lang:\"he\" for the whole document",
+        "Right to left — adds #he[…] for a word and #he-block[…] for a verse",
     ),
     (
         "lang_el",
         "Ancient Greek",
-        "Polytonic Greek — sets lang:\"el\"; needs a Unicode Greek font",
+        "Polytonic Greek — adds #el[…], in your body font when it has Greek",
     ),
     (
         "lang_ja",

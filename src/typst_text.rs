@@ -21,6 +21,22 @@ pub(crate) fn string_body(s: &str) -> String {
     out
 }
 
+/// `s` as plain Typst markup: characters that would start code, a label, a
+/// reference, emphasis or maths are escaped so the words print as typed.
+pub(crate) fn escape_markup(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(
+            c,
+            '\\' | '[' | ']' | '#' | '@' | '*' | '_' | '`' | '$' | '<' | '>' | '~'
+        ) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1352,11 +1352,84 @@ pub(crate) fn package_import(key: &str) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn language_block(lang_key: &str) -> Option<&'static str> {
+/// Fonts that set pointed and cantillated Hebrew well, best first.
+const HEBREW_FONTS: &[&str] = &[
+    "SBL Hebrew",
+    "Ezra SIL",
+    "Taamey Frank CLM",
+    "Noto Serif Hebrew",
+    "Frank Ruehl CLM",
+    "David CLM",
+];
+
+/// Fonts with full polytonic Greek, tried after the body font.
+const GREEK_FONTS: &[&str] = &[
+    "SBL Greek",
+    "Gentium Plus",
+    "Gentium Book Plus",
+    "GFS Artemisia",
+    "Cardo",
+    "Linux Libertine O",
+];
+
+fn font_list(fonts: &[&str]) -> String {
+    fonts
+        .iter()
+        .map(|f| format!("\"{f}\""))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// `#he[...]` for a word in a sentence and `#he-block[...]` for a verse or
+/// more set right to left on its own lines. Only installed Hebrew fonts are
+/// named, so the preview isn't full of warnings; with none, Typst finds any
+/// font that has Hebrew.
+fn hebrew_block() -> String {
+    let found = crate::compiler::installed_families(HEBREW_FONTS);
+    let (font, note) = if found.is_empty() {
+        (
+            String::new(),
+            "// No Hebrew font made for pointing was found. Ezra SIL or SBL Hebrew sets vowels and accents best.\n",
+        )
+    } else {
+        (format!("font: ({},), ", font_list(&found)), "")
+    };
+    format!(
+        "// Hebrew. #he[שָׁלוֹם] for a word in a sentence; #he-block[...] for a verse or more, set right to left.\n\
+         {note}\
+         #let he(content) = text(lang: \"he\", dir: rtl, {font}content)\n\
+         #let he-block(content) = block(width: 100%, above: 1em, below: 1em, {{\n  \
+         set text(lang: \"he\", dir: rtl, {font}size: 1.1em)\n  \
+         set par(justify: false, first-line-indent: 0pt)\n  \
+         content\n\
+         }})"
+    )
+}
+
+/// `#el[...]` for Greek. The body font is tried first, since many book faces
+/// (EB Garamond, Cardo, Libertinus) have polytonic Greek of their own; the
+/// Greek fonts here fill in when it doesn't.
+fn greek_block() -> String {
+    let found = crate::compiler::installed_families(GREEK_FONTS);
+    let extra = if found.is_empty() {
+        String::new()
+    } else {
+        format!(", {}", font_list(&found))
+    };
+    format!(
+        "// Ancient Greek. Usage: #el[λόγος]. Your body font is used when it has the letter, otherwise a Greek font.\n\
+         #let el(content) = context {{\n  \
+         let body = if type(text.font) == array {{ text.font }} else {{ (text.font,) }}\n  \
+         text(lang: \"grc\", font: (..body{extra}), content)\n\
+         }}"
+    )
+}
+
+pub(crate) fn language_block(lang_key: &str) -> Option<String> {
     // Each block sets up inline helpers for inserting foreign-script words inside
     // English text. Usage: #ru[Привет], #he[שלום], etc.
     // The document language/direction is NOT changed globally.
-    match lang_key {
+    let fixed: Option<&'static str> = match lang_key {
         "lang_ru" => Some(
             "// Russian inline helper — wraps Cyrillic words with the right font.\n\
              // Needs a font with Cyrillic coverage (Linux Libertine O, FreeSerif, XITS, etc.).\n\
@@ -1367,25 +1440,8 @@ pub(crate) fn language_block(lang_key: &str) -> Option<&'static str> {
                content\n\
              )",
         ),
-        "lang_he" => Some(
-            "// Hebrew inline helper — wraps RTL words, preserving LTR document flow.\n\
-             // Usage: #he[שָׁלוֹם]\n\
-             #let he(content) = text(\n\
-               lang: \"he\",\n\
-               dir: rtl,\n\
-               content\n\
-             )",
-        ),
-        "lang_el" => Some(
-            "// Ancient / Modern Greek inline helper.\n\
-             // Needs a Unicode polytonic font (Linux Libertine O, GFS Artemisia, Gentium Plus).\n\
-             // Usage: #el[λόγος]\n\
-             #let el(content) = text(\n\
-               lang: \"el\",\n\
-               font: (\"Linux Libertine O\", \"GFS Artemisia\", \"Gentium Plus\"),\n\
-               content\n\
-             )",
-        ),
+        "lang_he" => return Some(hebrew_block()),
+        "lang_el" => return Some(greek_block()),
         "lang_ja" => Some(
             "// Japanese inline helper — install Noto Serif CJK JP (or Source Han Serif JP).\n\
              // Linux/openSUSE: zypper install google-noto-serif-cjk-fonts\n\
@@ -1427,7 +1483,8 @@ pub(crate) fn language_block(lang_key: &str) -> Option<&'static str> {
              )",
         ),
         _ => None,
-    }
+    };
+    fixed.map(str::to_string)
 }
 
 pub fn heading_styles(style_key: &str) -> String {
@@ -1466,4 +1523,31 @@ pub(crate) fn inject_heading_numbering(rules: &str, numbering_on: bool, format: 
         .replace("#upper(it.body)", &format!("{prefix}#upper(it.body)"))
         .replace("#text(it.body)", &format!("{prefix}#text(it.body)"))
         .replace("#it.body", &format!("{prefix}#it.body"))
+}
+
+#[cfg(test)]
+mod biblical_language_tests {
+    #[test]
+    fn hebrew_and_greek_helpers_compile() {
+        let dir = std::env::temp_dir().join(format!("zk_he_el_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = dir.join("main.typ");
+        std::fs::write(
+            &doc,
+            format!(
+                "#set text(font: \"Libertinus Serif\")\n{}\n{}\nWord #he[שָׁלוֹם] and #el[λόγος].\n\n#he-block[בְּרֵאשִׁית בָּרָא אֱלֹהִים]\n",
+                super::hebrew_block(),
+                super::greek_block()
+            ),
+        )
+        .unwrap();
+        let r = crate::compiler::compile_to_pdf_bytes(
+            &doc,
+            &std::collections::HashMap::new(),
+            &std::collections::HashMap::new(),
+            None,
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(r.is_ok(), "{:?}", r.err());
+    }
 }

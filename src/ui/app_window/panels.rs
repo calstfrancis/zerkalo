@@ -162,7 +162,7 @@ pub(super) fn build_panels(
         separate.set_tooltip_text(Some(
             "Footnote styles: every source gets its own footnote, marked ¹,²,³",
         ));
-        let combined = gtk4::CheckButton::with_label("As the style specifies");
+        let combined = gtk4::CheckButton::with_label("One note, as the style specifies");
         combined.set_tooltip_text(Some(
             "Follow the citation style's own rule — Chicago notes, for example, \
              puts every source in one footnote, separated by semicolons",
@@ -173,7 +173,7 @@ pub(super) fn build_panels(
             b.set_margin_end(8);
             style_box.append(b);
         }
-        separate.set_active(true);
+        combined.set_active(true);
         {
             let ep = editor_pane.clone();
             combined.connect_toggled(move |b| ep.set_combine_serial_citations(b.is_active()));

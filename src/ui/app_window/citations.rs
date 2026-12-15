@@ -90,6 +90,9 @@ pub(super) fn wire_citations(ctx: &CitationCtx) -> Rc<RefCell<Option<PathBuf>>> 
                 .active_text()
                 .and_then(|doc| super::super::template_dialog::parse_style_key(&doc));
             match key {
+                Some(key) if matches!(key.as_str(), "sbl" | "turabian" | "chicago-notes") => {
+                    ep.insert_note_at_cursor(&crate::style_spec::adapt_locator(&text, &key))
+                }
                 Some(key) => ep.insert_at_cursor(&crate::style_spec::adapt_locator(&text, &key)),
                 None => ep.insert_at_cursor(&text),
             }

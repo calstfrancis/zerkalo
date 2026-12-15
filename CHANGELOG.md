@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Build a note.** In the Citations panel, **Build a note** gathers several sources into one footnote, each with its own words before it, and **Insert note** writes it, for example `#footnote[See @a[12]; cf. @b[30–31].]`, which prints "See Ann Alpha, *First Book* (Boston: P, 2001), 12; cf. …". In Chicago, Turabian and SBL documents the note mark goes after a full stop, comma or closing quote right after the cursor, as those manuals ask, and so does a citation clicked in the panel.
+- **SBL abbreviations.** SBL documents now print journals and series the SBL way: "*JBL* 138 (2019): 305" and "WBC 24", with no issue number when there is a volume and no "no." before a series number. About eighty journals and sixty series are known; a `shortjournal` or `shortseries` field in your library wins. Your library file isn't changed.
+- **Hebrew and Greek.** The Hebrew option adds `#he-block[…]` for a verse or more, set right to left on its own lines, and both helpers use a font made for pointed Hebrew (SBL Hebrew, Ezra SIL, Taamey Frank or Noto Serif Hebrew) when one is installed. Greek uses your body font when it has Greek (EB Garamond, Cardo and Libertinus do) and tags it as Ancient Greek. The Hebrew inserter gains holam, qamats qatan, meteg, rafe, maqaf and the commonest accents.
+
+### Changed
+
+- **Several sources cited together share one note.** `@a @b @c` in a Chicago, Turabian or SBL document is now one footnote with the sources separated by semicolons, as those manuals ask. To give each source its own note again, choose "One note each" under the style button; documents that chose "One note, as the style specifies" before keep one note.
+- **Citations inside your own footnotes stay in that note.** `#footnote[See @a, 12.]` used to put a second footnote inside the first; the citation is now written into the note itself, in the style's full or short form.
+- **Footnotes are indented and spaced.** Chicago, Turabian and SBL notes now indent their first line half an inch and have a little space between them; the indent never showed before. Choose the style again to update an existing document.
+- **Block quotations are styled.** Chicago, Turabian and SBL set them single-spaced and indented half an inch with a line above and below; MLA and APA indent them half an inch. Choose the style again to update an existing document.
+- **Freeze for submission keeps everything.** A library from Kartoteka or a YAML file now freezes to a YAML copy, so short titles, translators, series, "von" and "Jr." parts of names, and language all survive and short notes don't change after freezing. Exporting a YAML library as `.bib` also keeps organisations as authors, name particles, translators and short titles, and escapes `&` and `%`.
+- **Quick style changes keep your font.** Picking a style from the style button no longer switches the document to Times New Roman.
+- **The preview redraws faster.** Pages that haven't changed since the last draw are reused instead of being drawn again.
+
+
 ### Fixed
 
 - **Edits made outside Zerkalo are noticed.** If another program, or a sync from another computer, changes a file you have open, Zerkalo now sees it within a second instead of only after its own sync. A file you haven't touched picks up the new text (or offers to, if you've asked to be asked first). If you have unsaved typing in it, your typing stays on screen and the other version is kept in ☰ → Recover…, so neither is lost. Saving over a file that changed on disk also keeps a copy of the version it replaces.
@@ -13,10 +30,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **File names in other alphabets are backed up.** Names in Cyrillic, Greek or Hebrew, or with spaces, were sometimes misread when listing what changed.
 - **Saved copies are written safely everywhere.** Template sidecars, bibliography files, library exports and files brought back from Recover now all go through the same write-then-rename step as documents, so a crash mid-write can't leave half a file. Bringing back a saved copy keeps its exact bytes.
 - **A library that can't be opened says so.** If the library database can't be opened and Zerkalo is working from a temporary stand-in, a message tells you that changes won't be kept. Upgrades to the library's layout that fail for a real reason are now logged instead of ignored.
-
-### Changed
-
-- **The preview redraws faster.** Pages that haven't changed since the last draw are reused instead of being drawn again.
+- **Quotation marks inside quoted titles.** A title such as *The "Servant" in Isaiah* inside an article title now prints with single inner quotes: “The ‘Servant’ in Isaiah.”
 
 ## [0.73.1] "Mended Seam" — 2026-12-12 — A safer JSON reader
 

@@ -264,7 +264,7 @@ impl BibManager {
         };
         let source = bibliography::bib_target_path(&current.path);
         let keys = crate::cited_refs::collect_citations(&doc, Some(&text)).0;
-        let target = bib_mirror::frozen_path_for(&self.0.project_root, &doc);
+        let target = bib_mirror::frozen_path_for(&self.0.project_root, &doc, &source);
         let name = doc
             .file_name()
             .and_then(|n| n.to_str())

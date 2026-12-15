@@ -241,13 +241,30 @@ pub(crate) fn heading_styles(style_key: &str) -> String {
 /// the style changes.
 fn extras(style_key: &str) -> &'static str {
     match style_key {
-        "mla" => "\n#show bibliography: it => { show heading: set align(center); it }",
+        "mla" => {
+            "\n#show bibliography: it => { show heading: set align(center); it }\n\
+             #show quote.where(block: true): it => pad(left: 0.5in, block(above: 1em, below: 1em, it.body))"
+        }
+        "apa" => "\n#show quote.where(block: true): it => pad(left: 0.5in, block(above: 1em, below: 1em, it.body))",
+        // Notes are single-spaced with their first line indented and a line
+        // between notes. `all: true` matters: since Typst 0.13 a first-line
+        // indent skips the first paragraph of a container, which is every
+        // note's only paragraph, so without it the indent never showed.
+        // Block quotes are single-spaced, indented 0.5in, with a line above
+        // and below (Chicago 13.10, Turabian 25.2.2, SBLHS² 4.1.1).
         "sbl" | "turabian" | "chicago-notes" => {
-            "\n#show footnote.entry: it => {\n  \
+            "\n#set footnote.entry(gap: 0.65em)\n\
+             #show footnote.entry: it => {\n  \
              set text(size: 10pt)\n  \
-             set par(first-line-indent: 0.5in, leading: 0.65em, spacing: 0.65em, justify: false)\n  \
+             set par(first-line-indent: (amount: 0.5in, all: true), leading: 0.65em, spacing: 0.65em, justify: false)\n  \
              context { numbering(it.note.numbering, ..counter(footnote).at(it.note.location())); [. ]; it.note.body }\n}\n\
-             #show bibliography: set par(leading: 0.65em, spacing: 1.2em)"
+             #show bibliography: set par(leading: 0.65em, spacing: 1.2em)\n\
+             #show quote.where(block: true): it => {\n  \
+             set par(first-line-indent: 0pt, leading: 0.65em, spacing: 0.65em)\n  \
+             pad(left: 0.5in, block(above: 1.3em, below: 1.3em, {\n    \
+             it.body\n    \
+             if it.attribution != none { linebreak(); h(1fr); [— ]; it.attribution }\n  \
+             }))\n}"
         }
         _ => "",
     }
@@ -266,6 +283,38 @@ mod tests {
                 "{key} must reset heading weight"
             );
         }
+    }
+
+    #[test]
+    fn note_styles_indent_every_note_and_style_block_quotes() {
+        for key in ["sbl", "turabian", "chicago-notes"] {
+            let rules = heading_styles(key);
+            assert!(rules.contains("(amount: 0.5in, all: true)"), "{key}");
+            assert!(rules.contains("quote.where(block: true)"), "{key}");
+        }
+    }
+
+    #[test]
+    fn note_style_rules_compile_with_a_block_quote_and_a_note() {
+        let dir = std::env::temp_dir().join(format!("zk_note_rules_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = dir.join("main.typ");
+        std::fs::write(
+            &doc,
+            format!(
+                "{}\n\nText.#footnote[A note.]\n\n#quote(block: true, attribution: [Barth])[Long words.]\n",
+                heading_styles("sbl")
+            ),
+        )
+        .unwrap();
+        let r = crate::compiler::compile_to_pdf_bytes(
+            &doc,
+            &std::collections::HashMap::new(),
+            &std::collections::HashMap::new(),
+            None,
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(r.is_ok(), "{:?}", r.err());
     }
 
     #[test]

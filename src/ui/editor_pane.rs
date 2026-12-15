@@ -1609,6 +1609,24 @@ impl EditorPane {
         }
     }
 
+    /// Inserts a note mark (a citation or `#footnote[...]` in a note style)
+    /// after any full stop, comma, closing quote or bracket right after the
+    /// cursor, so "claim|." gives "claim.¹" as Chicago, Turabian and SBL ask.
+    pub fn insert_note_at_cursor(&self, text: &str) {
+        if let Some((view, buffer)) = self.active_view_buffer() {
+            let mut at = buffer.iter_at_mark(&buffer.get_insert());
+            let mut end = at;
+            end.forward_chars(8);
+            let ahead = buffer.text(&at, &end, false);
+            at.forward_chars(closing_punctuation_len(ahead.as_str()) as i32);
+            buffer.begin_user_action();
+            buffer.place_cursor(&at);
+            buffer.insert_at_cursor(text);
+            buffer.end_user_action();
+            view.grab_focus();
+        }
+    }
+
     pub fn insert_at_cursor(&self, text: &str) {
         if let Some((view, buffer)) = self.active_view_buffer() {
             buffer.begin_user_action();
@@ -3035,6 +3053,34 @@ fn apply_space_drawer(view: &View, enabled: bool) {
 }
 
 impl EditorPane {}
+
+/// How many characters of `ahead` are punctuation a note mark goes after.
+/// A dash is left alone: the mark goes before a dash.
+fn closing_punctuation_len(ahead: &str) -> usize {
+    ahead
+        .chars()
+        .take_while(|c| {
+            matches!(
+                c,
+                '.' | ',' | ';' | ':' | '?' | '!' | ')' | '"' | '\u{201D}' | '\u{2019}' | '\u{BB}'
+            )
+        })
+        .count()
+}
+
+#[cfg(test)]
+mod note_mark_tests {
+    use super::closing_punctuation_len;
+
+    #[test]
+    fn a_note_mark_goes_after_closing_punctuation_but_before_a_dash() {
+        assert_eq!(closing_punctuation_len(". Next"), 1);
+        assert_eq!(closing_punctuation_len(".\u{201D} Next"), 2);
+        assert_eq!(closing_punctuation_len("),"), 2);
+        assert_eq!(closing_punctuation_len("\u{2014}and"), 0);
+        assert_eq!(closing_punctuation_len(" word."), 0);
+    }
+}
 
 #[cfg(test)]
 mod tests {

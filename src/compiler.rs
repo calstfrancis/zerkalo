@@ -39,6 +39,16 @@ fn global_fonts() -> &'static FontStore {
     })
 }
 
+/// The families from `wanted` that are installed (or bundled), in order.
+pub(crate) fn installed_families<'a>(wanted: &[&'a str]) -> Vec<&'a str> {
+    let book = global_fonts().book();
+    wanted
+        .iter()
+        .copied()
+        .filter(|f| book.contains_family(&f.to_lowercase()))
+        .collect()
+}
+
 /// Root under which downloaded `@preview` packages are cached, matching what
 /// `typst-cli` uses so a package fetched by either is seen by both. `pub`
 /// so `ui::package_browser` can scan the same directory the compiler
@@ -196,8 +206,9 @@ const WRAPPER_NAME: &str = ".zerkalo-main.typ";
 
 /// Typst groups citations separated only by spaces (`@a @b @c`) into one
 /// citation group, and a footnote style renders a group as a *single*
-/// footnote listing every source. Zerkalo gives each citation its own
-/// footnote instead (`text¹²³`, one note per source), which reads far better.
+/// footnote listing every source, as Chicago, Turabian and SBL ask. A
+/// document can ask for each citation to get its own footnote instead
+/// (`text¹,²,³`, one note per source).
 ///
 /// A non-space element between two citations stops the grouping, so each
 /// citation is followed by `h(0pt)`; the weak `h` before it swallows the
@@ -208,8 +219,8 @@ const WRAPPER_NAME: &str = ".zerkalo-main.typ";
 /// the document's `bibliography` element: every built-in note style has
 /// "note" in its name (`chicago-notes` resolves to `chicago-fullnotes`); a
 /// custom `.csl` file's class is checked on the Rust side and passed in as
-/// `zk-force-split`. A document can opt out entirely (`zk-split` false, see
-/// `styles::combines_serial_citations`) to get its style's own handling back.
+/// `zk-force-split`. Splitting happens only when the document asks for it
+/// (`zk-split` true, see `styles::combines_serial_citations`).
 ///
 /// Footnote marks are checked against plain digits at 60% size. Typst sizes
 /// and places superscripts from the font's own metrics, which some fonts get
@@ -290,6 +301,7 @@ const SPLIT_NOTE_CITES: &str = r#"#let zk-note-style() = {
 /// writer typed in a footnote are smart-quote elements, not text, so the rule
 /// never sees them.
 const BIB_QUOTES: &str = r#"#let zk-curly(body) = {
+  show regex("\u{201C}[^\u{201C}\u{201D}]*\"[^\"\u{201D}]*\"[^\u{201C}\u{201D}]*\u{201D}"): it => it.text.replace(regex("\"([^\"]*)\""), m => "\u{2018}" + m.captures.first() + "\u{2019}")
   show regex("\"[^\"]*\""): it => "\u{201C}" + it.text.slice(1, -1) + "\u{201D}"
   show "'": "\u{2019}"
   body
@@ -327,19 +339,71 @@ const EXPORT_RULES: &str = r#"#show columns: it => it.body
 }
 "#;
 
+/// Name of the virtual CSL file a note style's citations use when they sit
+/// inside a footnote the writer typed (see `inline_note_csl`).
+const INLINE_NOTES_NAME: &str = ".zerkalo-inline-notes.csl";
+
+/// A citation inside a footnote the writer typed (`#footnote[See @a, 12.]`)
+/// would otherwise get a footnote of its own, a note inside a note. With a
+/// note style, those citations use a copy of the style whose class is
+/// in-text and whose layout has no closing full stop, so the citation reads
+/// in the note's own words exactly as the style would write the note,
+/// short forms and "Ibid." included, and the writer ends the sentence.
+const INLINE_NOTE_CITES: &str = r#"#show cite: c => context {
+  if c.at("style", default: auto) != auto { return c }
+  let at = c.location()
+  if query(selector(cite).within(footnote.entry)).any(x => x.location() == at) {
+    cite(c.key, supplement: c.at("supplement", default: none), form: c.at("form", default: "normal"), style: ".zerkalo-inline-notes.csl")
+  } else { c }
+}
+"#;
+
 fn wrapper_source(
     root_file_name: &str,
     split: bool,
     force_split: bool,
     export: bool,
+    inline_notes: bool,
     hidden_bib: Option<&str>,
 ) -> String {
     let escaped = typst_string(root_file_name);
     let export_rules = if export { EXPORT_RULES } else { "" };
+    let inline_rules = if inline_notes { INLINE_NOTE_CITES } else { "" };
     let hidden_bib = hidden_bib.unwrap_or("");
     format!(
-        "#let zk-split = {split}\n#let zk-force-split = {force_split}\n#let zk-export = {export}\n{SPLIT_NOTE_CITES}{BIB_QUOTES}{export_rules}#include \"{escaped}\"\n{hidden_bib}"
+        "#let zk-split = {split}\n#let zk-force-split = {force_split}\n#let zk-export = {export}\n{inline_rules}{SPLIT_NOTE_CITES}{BIB_QUOTES}{export_rules}#include \"{escaped}\"\n{hidden_bib}"
     )
+}
+
+/// The in-text copy of a note style that `INLINE_NOTE_CITES` uses, or `None`
+/// when the style isn't a note style (or can't be read). `style` is what the
+/// document's `#bibliography` names: a built-in style or a `.csl` path.
+fn inline_note_csl(style: &str, project_root: &Path) -> Option<String> {
+    use hayagriva::citationberg::{Style, StyleClass};
+    let parsed = if style.to_ascii_lowercase().ends_with(".csl") {
+        let path = if Path::new(style).is_absolute() {
+            PathBuf::from(style)
+        } else {
+            project_root.join(style)
+        };
+        Style::from_xml(&std::fs::read_to_string(path).ok()?).ok()?
+    } else {
+        let name = if style == "chicago-fullnotes" {
+            "chicago-notes"
+        } else {
+            style
+        };
+        hayagriva::archive::ArchivedStyle::by_name(name)?.get()
+    };
+    let Style::Independent(mut csl) = parsed else {
+        return None;
+    };
+    if csl.settings.class != StyleClass::Note {
+        return None;
+    }
+    csl.settings.class = StyleClass::InText;
+    csl.citation.layout.suffix = None;
+    Style::Independent(csl).to_xml().ok()
 }
 
 fn typst_string(s: &str) -> String {
@@ -495,6 +559,9 @@ struct ZerkaloWorld {
     /// Leave `#scratch` notes out (the preview's "hide scratch notes").
     hide_scratch: bool,
     hide_rubrics: bool,
+    /// The document uses the SBL style: `.bib` files are read with SBL's
+    /// journal and series abbreviations (see `sbl::abbreviate_bib`).
+    sbl: bool,
 }
 
 /// Bibliography file types a document may name by absolute path from outside
@@ -626,6 +693,16 @@ impl ZerkaloWorld {
         let split = !content
             .as_deref()
             .is_some_and(crate::styles::combines_serial_citations);
+        let sbl = content
+            .as_deref()
+            .and_then(crate::ui::template_dialog::parse_style_key)
+            .is_some_and(|k| k == "sbl");
+        let inline_csl = content
+            .as_deref()
+            .and_then(crate::styles::find_bibliography_style)
+            .map(str::to_string)
+            .or_else(|| hidden_bib.as_ref().and_then(|h| h.style.clone()))
+            .and_then(|style| inline_note_csl(&style, &project_root));
 
         let (root, abs_root_file) = (project_root.clone(), root_file.to_path_buf());
 
@@ -646,6 +723,10 @@ impl ZerkaloWorld {
             .map(|n| n.to_string_lossy().into_owned())
             .ok_or_else(|| format!("no file name: {}", abs_root_file.display()))?;
         let wrapper_path = abs_root_file.with_file_name(WRAPPER_NAME);
+        let inline_notes = inline_csl.is_some();
+        if let Some(csl) = inline_csl {
+            overrides.insert(abs_root_file.with_file_name(INLINE_NOTES_NAME), csl);
+        }
         overrides.insert(
             wrapper_path.clone(),
             wrapper_source(
@@ -653,6 +734,7 @@ impl ZerkaloWorld {
                 split,
                 force_split,
                 export,
+                inline_notes,
                 hidden_bib_code.as_deref(),
             ),
         );
@@ -676,6 +758,7 @@ impl ZerkaloWorld {
             export,
             hide_scratch: sys_inputs.contains_key(crate::scratch_notes::HIDE_INPUT),
             hide_rubrics: sys_inputs.contains_key(crate::scratch_notes::HIDE_RUBRICS_INPUT),
+            sbl,
         })
     }
 
@@ -787,7 +870,16 @@ impl typst::World for ZerkaloWorld {
             if let Some(text) = self.overrides.get(&path) {
                 return Ok(Bytes::new(text.clone().into_bytes()));
             }
-            if let Some(text) = served_bib(&path) {
+            let served = served_bib(&path);
+            if self.sbl && bib_kind(&path) == Some(true) {
+                let text = served
+                    .clone()
+                    .or_else(|| std::fs::read_to_string(&path).ok());
+                if let Some(abbreviated) = text.as_deref().and_then(crate::sbl::abbreviate_bib) {
+                    return Ok(Bytes::new(abbreviated.into_bytes()));
+                }
+            }
+            if let Some(text) = served {
                 return Ok(Bytes::new(text.into_bytes()));
             }
             std::fs::read(&path)
@@ -1386,6 +1478,28 @@ mod tests {
         let layer = sync.text_layer();
         let (a, b) = layer.everything().unwrap();
         layer.text_between(a, b)
+    }
+
+    #[test]
+    fn an_sbl_document_reads_journals_and_series_the_sbl_way() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("refs.bib"),
+            "@article{j, author={Smith, John}, title={The \"Servant\" in Isaiah}, journal={Journal of Biblical Literature}, volume={138}, number={2}, year={2019}, pages={301--320}}\n\
+             @book{w, author={Watts, John}, title={Isaiah}, series={Word Biblical Commentary}, number={24}, publisher={Nelson}, address={Nashville}, year={2005}}\n",
+        )
+        .unwrap();
+        let doc = dir.path().join("main.typ");
+        std::fs::write(
+            &doc,
+            "// @zerkalo-style: sbl\nText.#footnote[See @j[305]; cf. @w[12].]\n\n#bibliography(\"refs.bib\", style: \"turabian-fullnote-8\")\n",
+        )
+        .unwrap();
+        let text = compiled_text_of(&doc);
+        assert!(text.contains("JBL 138 (2019)"), "{text}");
+        assert!(text.contains("WBC 24"), "{text}");
+        assert!(text.contains("\u{2018}Servant\u{2019}"), "{text}");
+        assert!(text.contains("See John Smith"), "{text}");
     }
 
     #[test]
@@ -2021,25 +2135,62 @@ mod tests {
     }
 
     #[test]
-    fn serial_citations_in_a_note_style_become_separate_footnotes() {
-        let doc = serial_cite_project("notes", "chicago-notes", 3);
+    fn serial_citations_in_a_note_style_share_one_footnote_by_default() {
+        let doc = serial_cite_project("notes", "chicago-notes", 1);
         let result = compile_to_pdf_bytes(&doc, &HashMap::new(), &HashMap::new(), None);
         assert!(result.is_ok(), "{:?}", result.err());
         let _ = std::fs::remove_dir_all(doc.parent().unwrap());
     }
 
     #[test]
-    fn serial_citations_follow_the_style_when_the_document_asks() {
-        let doc = serial_cite_project("combined", "chicago-notes", 1);
+    fn serial_citations_get_a_note_each_when_the_document_asks() {
+        let doc = serial_cite_project("separate", "chicago-notes", 3);
         let content = std::fs::read_to_string(&doc).unwrap();
         std::fs::write(
             &doc,
-            crate::styles::set_combine_serial_citations(&content, true),
+            crate::styles::set_combine_serial_citations(&content, false),
         )
         .unwrap();
         let result = compile_to_pdf_bytes(&doc, &HashMap::new(), &HashMap::new(), None);
         assert!(result.is_ok(), "{:?}", result.err());
         let _ = std::fs::remove_dir_all(doc.parent().unwrap());
+    }
+
+    #[test]
+    fn a_citation_inside_a_typed_footnote_stays_in_that_note() {
+        for (tag, style) in [("chicago", "chicago-notes"), ("custom", "n.csl")] {
+            let doc = serial_cite_project(&format!("in_note_{tag}"), style, 1);
+            let dir = doc.parent().unwrap().to_path_buf();
+            if style == "n.csl" {
+                let csl = hayagriva::archive::ArchivedStyle::by_name("chicago-notes")
+                    .unwrap()
+                    .get()
+                    .to_xml()
+                    .unwrap();
+                std::fs::write(dir.join("n.csl"), csl).unwrap();
+            }
+            let content = std::fs::read_to_string(&doc).unwrap().replace(
+                "Reference @a @b @c and more.",
+                "Claim.#footnote[See @a[12]; cf. @b[30–31].]",
+            );
+            std::fs::write(&doc, content).unwrap();
+            let result = compile_to_pdf_bytes(&doc, &HashMap::new(), &HashMap::new(), None);
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(result.is_ok(), "{style}: {:?}", result.err());
+        }
+    }
+
+    #[test]
+    fn only_note_styles_get_an_inline_copy() {
+        let root = std::env::temp_dir();
+        let csl = inline_note_csl("chicago-notes", &root).expect("a note style");
+        assert!(
+            csl.contains(r#"class="in-text""#),
+            "{}",
+            &csl[..300.min(csl.len())]
+        );
+        assert!(inline_note_csl("apa", &root).is_none());
+        assert!(inline_note_csl("missing.csl", &root).is_none());
     }
 
     #[test]
@@ -2116,7 +2267,8 @@ mod tests {
         let doc = dir.join("main.typ");
         std::fs::write(
             &doc,
-            "#bibliography(\"refs.bib\", style: \"chicago-notes\")\n\
+            "// zerkalo-citations: separate\n\
+             #bibliography(\"refs.bib\", style: \"chicago-notes\")\n\
              == A heading@k1\n\n\
              Text@k2 @k3 @k4 and@k5. More@k6 @k7 @k8 @k9 @k10, then@k11 @k12.\n\n\
              #context assert.eq(counter(footnote).final().first(), 12)\n",
@@ -2143,7 +2295,8 @@ mod tests {
         let doc = dir.join("main.typ");
         std::fs::write(
             &doc,
-            "#bibliography(\"refs.bib\", style: \"chicago-notes\")\n\
+            "// zerkalo-citations: separate\n\
+             #bibliography(\"refs.bib\", style: \"chicago-notes\")\n\
              One@a#footnote[Plain.] two#footnote[x]#footnote[y] three@b @a, apart@a word#footnote[z].\n\n\
              #context assert.eq(counter(footnote).final().first(), 8)\n\
              #context assert.eq(query(footnote).len(), 8)\n",

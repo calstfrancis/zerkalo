@@ -129,12 +129,8 @@ pub(crate) fn adapt_locator(citation: &str, style_key: &str) -> String {
     if matches!(style_key, "apa" | "harvard" | "ieee" | "latex") {
         return citation.to_string();
     }
-    for label in ["[pp. ", "[p. "] {
-        if let Some(i) = citation.find(label) {
-            return format!("{}[{}", &citation[..i], &citation[i + label.len()..]);
-        }
-    }
-    citation.to_string()
+    // A built note can hold several citations, so every label goes.
+    citation.replace("[pp. ", "[").replace("[p. ", "[")
 }
 
 #[cfg(test)]

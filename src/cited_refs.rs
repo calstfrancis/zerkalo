@@ -219,14 +219,33 @@ fn hayagriva_to_bibtex(entry: &hayagriva::Entry) -> String {
         _ => "misc",
     };
 
-    let people = |ps: &[hayagriva::types::Person]| {
-        ps.iter()
-            .map(|p| match &p.given_name {
-                Some(g) if !g.is_empty() => format!("{}, {g}", p.name),
-                _ => p.name.clone(),
-            })
-            .collect::<Vec<_>>()
-            .join(" and ")
+    // BibTeX's own name form: "von Last, Jr, First". A name with no given
+    // name is an organisation, kept whole in braces so BibTeX doesn't read
+    // "Society of Biblical Literature" as a person called Literature.
+    let person = |p: &hayagriva::types::Person| {
+        let last = match &p.prefix {
+            Some(pre) if !pre.is_empty() => format!("{pre} {}", bibtex_escape(&p.name)),
+            _ => bibtex_escape(&p.name),
+        };
+        match (&p.given_name, &p.suffix) {
+            (Some(g), Some(sfx)) if !g.is_empty() && !sfx.is_empty() => {
+                format!("{last}, {}, {}", bibtex_escape(sfx), bibtex_escape(g))
+            }
+            (Some(g), _) if !g.is_empty() => format!("{last}, {}", bibtex_escape(g)),
+            _ => format!("{{{last}}}"),
+        }
+    };
+    let people =
+        |ps: &[hayagriva::types::Person]| ps.iter().map(person).collect::<Vec<_>>().join(" and ");
+    let role = |r: hayagriva::types::PersonRole| -> Option<String> {
+        let names: Vec<hayagriva::types::Person> = entry
+            .affiliated()
+            .into_iter()
+            .flatten()
+            .filter(|a| a.role == r)
+            .flat_map(|a| a.names.clone())
+            .collect();
+        (!names.is_empty()).then(|| people(&names))
     };
 
     let mut fields: Vec<(&str, String)> = Vec::new();
@@ -236,8 +255,14 @@ fn hayagriva_to_bibtex(entry: &hayagriva::Entry) -> String {
     if let Some(e) = entry.editors().or_else(|| parent.and_then(|p| p.editors())) {
         fields.push(("editor", people(e)));
     }
+    if let Some(t) = role(hayagriva::types::PersonRole::Translator) {
+        fields.push(("translator", t));
+    }
     if let Some(t) = entry.title() {
         fields.push(("title", t.value.to_string()));
+        if let Some(short) = &t.short {
+            fields.push(("shorttitle", short.to_string()));
+        }
     }
     if let Some(pt) = parent_title {
         let field = match kind {
@@ -245,6 +270,14 @@ fn hayagriva_to_bibtex(entry: &hayagriva::Entry) -> String {
             _ => "booktitle",
         };
         fields.push((field, pt));
+        if kind == "article" {
+            if let Some(short) = parent
+                .and_then(|p| p.title())
+                .and_then(|t| t.short.as_ref())
+            {
+                fields.push(("shortjournal", short.to_string()));
+            }
+        }
     }
     if let Some(d) = entry.date().or_else(|| parent.and_then(|p| p.date())) {
         let mut date = format!("{:04}", d.year);
@@ -291,18 +324,79 @@ fn hayagriva_to_bibtex(entry: &hayagriva::Entry) -> String {
     if let Some(n) = entry.note() {
         fields.push(("note", n.value.to_string()));
     }
+    if let Some(l) = entry.language() {
+        fields.push(("langid", l.to_string()));
+    }
 
     let mut out = format!("@{kind}{{{},\n", entry.key());
     for (name, value) in fields {
+        // Names were escaped as they were written; everything else here.
+        let value = if matches!(name, "author" | "editor" | "translator") {
+            value
+        } else {
+            bibtex_escape(&value)
+        };
         out.push_str(&format!("  {name} = {{{value}}},\n"));
     }
     out.push_str("}\n");
     out
 }
 
+/// `text` safe inside a BibTeX `{...}` value: the characters TeX treats as
+/// commands (`& % $ # _`) are escaped, and braces are kept balanced.
+fn bibtex_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut depth = 0usize;
+    for c in text.chars() {
+        match c {
+            '&' | '%' | '$' | '#' | '_' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '{' => {
+                depth += 1;
+                out.push(c);
+            }
+            '}' if depth == 0 => out.push_str("\\}"),
+            '}' => {
+                depth -= 1;
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    for _ in 0..depth {
+        out.push('}');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bibtex_writer_keeps_organisations_particles_translators_and_escapes() {
+        let lib = hayagriva::io::from_yaml_str(
+            "sbl:\n  type: book\n  title:\n    value: The SBL Handbook of Style\n    short: SBLHS\n  author: Society of Biblical Literature\n  publisher: T&T Clark\n  date: 2014\n\
+             rad:\n  type: book\n  title: Old Testament Theology\n  author:\n    name: Rad\n    prefix: von\n    given-name: Gerhard\n  affiliated:\n    - role: translator\n      names: [\"Stalker, D. M. G.\"]\n  date: 1962\n",
+        )
+        .unwrap();
+        let out: Vec<String> = lib.iter().map(hayagriva_to_bibtex).collect();
+        let sbl = out.iter().find(|e| e.contains("@book{sbl")).unwrap();
+        assert!(
+            sbl.contains("author = {{Society of Biblical Literature}}"),
+            "{sbl}"
+        );
+        assert!(sbl.contains("shorttitle = {SBLHS}"), "{sbl}");
+        assert!(sbl.contains("publisher = {T\\&T Clark}"), "{sbl}");
+        let rad = out.iter().find(|e| e.contains("@book{rad")).unwrap();
+        assert!(rad.contains("author = {von Rad, Gerhard}"), "{rad}");
+        assert!(rad.contains("translator = {Stalker, D. M. G.}"), "{rad}");
+        let joined = out.join("\n");
+        let parsed = biblatex::Bibliography::parse(&joined).unwrap();
+        assert_eq!(parsed.len(), 2);
+    }
 
     fn tmp_dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("zerkalo_cited_{name}_{}", std::process::id()));

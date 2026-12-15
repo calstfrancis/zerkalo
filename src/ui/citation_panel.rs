@@ -49,6 +49,8 @@ pub struct CitationPanel {
     bib_entries: Rc<RefCell<Vec<BibEntry>>>,
     cv_entries: Rc<RefCell<Vec<skrizhal_core::CvEntry>>>,
     cv_mode: Rc<Cell<bool>>,
+    /// The "Build a note" controls; bibliography mode only.
+    note_box: GtkBox,
     on_insert: InsertCb,
     on_choose_bib: ChooseCb,
     on_new_bib: ChooseCb,
@@ -297,7 +299,90 @@ impl CitationPanel {
             .build();
         page.set_size_request(0, -1);
         body.append(&page);
+
+        // Building a note: several sources, each with its own words before it
+        // ("See", "cf."), gathered into one footnote the writer finishes.
+        let note_box = GtkBox::new(Orientation::Vertical, 4);
+        note_box.set_margin_start(8);
+        note_box.set_margin_end(8);
+        note_box.set_margin_bottom(6);
+        let note_row = GtkBox::new(Orientation::Horizontal, 6);
+        let note_toggle = gtk4::ToggleButton::with_label("Build a note");
+        note_toggle.set_tooltip_text(Some(
+            "Gather several sources into one footnote, each with its own words before it, \
+             such as See or cf. Click sources to add them, then Insert note.",
+        ));
+        let lead = gtk4::Entry::builder()
+            .placeholder_text("Words before, e.g. See")
+            .tooltip_text("Typed before the next source in the note, such as See, Cf. or For a different view, see")
+            .hexpand(true)
+            .visible(false)
+            .build();
+        lead.update_property(&[gtk4::accessible::Property::Label(
+            "Words before the next source",
+        )]);
+        lead.set_size_request(0, -1);
+        note_row.append(&note_toggle);
+        note_row.append(&lead);
+        note_box.append(&note_row);
+        let note_preview = Label::new(None);
+        note_preview.set_xalign(0.0);
+        note_preview.set_wrap(true);
+        note_preview.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+        note_preview.add_css_class("caption");
+        note_preview.set_visible(false);
+        note_box.append(&note_preview);
+        let note_actions = GtkBox::new(Orientation::Horizontal, 6);
+        let note_insert = Button::with_label("Insert note");
+        note_insert.add_css_class("suggested-action");
+        note_insert.set_sensitive(false);
+        let note_clear = Button::with_label("Start over");
+        note_clear.set_sensitive(false);
+        note_actions.append(&note_insert);
+        note_actions.append(&note_clear);
+        note_actions.set_visible(false);
+        note_box.append(&note_actions);
+        body.append(&note_box);
         body.append(&Separator::new(Orientation::Horizontal));
+        let note_parts: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+        let show_note = {
+            let note_parts = note_parts.clone();
+            let note_preview = note_preview.clone();
+            let note_insert = note_insert.clone();
+            let note_clear = note_clear.clone();
+            Rc::new(move || {
+                let parts = note_parts.borrow();
+                let empty = parts.is_empty();
+                note_preview.set_text(&if empty {
+                    "Click a source to add it to the note.".to_string()
+                } else {
+                    format!("Note so far: {}", note_text(&parts))
+                });
+                note_insert.set_sensitive(!empty);
+                note_clear.set_sensitive(!empty);
+            })
+        };
+        {
+            let lead = lead.clone();
+            let note_preview = note_preview.clone();
+            let note_actions = note_actions.clone();
+            let show_note = show_note.clone();
+            note_toggle.connect_toggled(move |t| {
+                let on = t.is_active();
+                lead.set_visible(on);
+                note_preview.set_visible(on);
+                note_actions.set_visible(on);
+                show_note();
+            });
+        }
+        {
+            let note_parts = note_parts.clone();
+            let show_note = show_note.clone();
+            note_clear.connect_clicked(move |_| {
+                note_parts.borrow_mut().clear();
+                show_note();
+            });
+        }
 
         let scroll = ScrolledWindow::new();
         scroll.set_vexpand(true);
@@ -363,14 +448,40 @@ impl CitationPanel {
             let cb = on_insert.clone();
             let cv_mode_ra = cv_mode.clone();
             let page_ra = page.clone();
+            let note_toggle = note_toggle.clone();
+            let lead = lead.clone();
+            let note_parts = note_parts.clone();
+            let show_note = show_note.clone();
             list.connect_row_activated(move |_, row| {
                 let key = row.widget_name().to_string();
                 if !key.is_empty() {
                     let text = insert_text_for(&key, cv_mode_ra.get(), page_ra.text().as_str());
                     page_ra.set_text("");
+                    if note_toggle.is_active() && !cv_mode_ra.get() {
+                        note_parts
+                            .borrow_mut()
+                            .push(note_part(lead.text().as_str(), &text));
+                        lead.set_text("");
+                        show_note();
+                        lead.grab_focus();
+                        return;
+                    }
                     if let Some(f) = cb.borrow().as_ref() {
                         f(text);
                     }
+                }
+            });
+        }
+        {
+            let cb = on_insert.clone();
+            let note_parts = note_parts.clone();
+            let note_toggle = note_toggle.clone();
+            note_insert.connect_clicked(move |_| {
+                let text = format!("#footnote[{}]", note_text(&note_parts.borrow()));
+                note_parts.borrow_mut().clear();
+                note_toggle.set_active(false);
+                if let Some(f) = cb.borrow().as_ref() {
+                    f(text);
                 }
             });
         }
@@ -506,6 +617,7 @@ impl CitationPanel {
             bib_entries,
             cv_entries,
             cv_mode,
+            note_box,
             on_insert,
             on_choose_bib,
             on_new_bib,
@@ -619,6 +731,7 @@ impl CitationPanel {
         }
         self.cv_mode.set(active);
         self.page.set_visible(!active);
+        self.note_box.set_visible(!active);
         if active {
             self.title_label.set_text("CV Elements");
             self.search
@@ -940,9 +1053,36 @@ fn insert_text_for(key: &str, cv: bool, page: &str) -> String {
     }
 }
 
+/// One source in a note being built: the words before it, then the citation.
+fn note_part(lead: &str, citation: &str) -> String {
+    let lead = lead.trim();
+    if lead.is_empty() {
+        citation.to_string()
+    } else {
+        format!("{} {citation}", crate::typst_text::escape_markup(lead))
+    }
+}
+
+/// The body of a built note: its sources separated by semicolons and ending
+/// with a full stop, as Chicago, Turabian and SBL notes do.
+fn note_text(parts: &[String]) -> String {
+    format!("{}.", parts.join("; "))
+}
+
 #[cfg(test)]
 mod insert_text_tests {
-    use super::insert_text_for;
+    use super::{insert_text_for, note_part, note_text};
+
+    #[test]
+    fn a_built_note_joins_its_sources_with_semicolons() {
+        let parts = vec![
+            note_part("See", "@a[p. 12]"),
+            note_part(" cf. ", "@b[pp. 30–31]"),
+            note_part("", "@c"),
+        ];
+        assert_eq!(note_text(&parts), "See @a[p. 12]; cf. @b[pp. 30–31]; @c.");
+        assert_eq!(note_part("See #1 *x*", "@a"), "See \\#1 \\*x\\* @a");
+    }
 
     #[test]
     fn a_citation_carries_the_page_when_there_is_one() {
