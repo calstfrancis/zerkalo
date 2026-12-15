@@ -13,12 +13,10 @@ use gtk4::{
 use libadwaita as adw;
 
 use super::command_palette::{default_commands, heading_items, CommandPalette};
-use super::diagnostics_model::DiagMark;
-use super::editor_pane::{EditorPane, FixOutcome};
-use super::error_panel::{parse_typst_errors, ErrorPanel, Severity};
+use super::editor_pane::EditorPane;
+use super::error_panel::{parse_typst_errors, ErrorPanel};
 use super::file_tree::FileTree;
 use super::help_window::HelpWindow;
-use super::last_working::LastWorking;
 use super::library_window::LibraryWindow;
 use super::outline_panel::OutlinePanel;
 use super::preview_pane::PreviewPane;
@@ -32,7 +30,10 @@ use crate::writing_log::{count_words, FileStartWords, WritingLog};
 
 use crate::cv_mode::CV_HELPERS_TYPST;
 
+mod arrivals;
 mod bib_manager;
+mod compile_feedback;
+use compile_feedback::{wire_compile_feedback, CompileFeedbackCtx};
 mod citations;
 mod dialogs;
 mod editor_extras;
@@ -1553,255 +1554,21 @@ impl AppWindow {
         compile_rev.set_child(Some(&compile_progress));
         compile_rev.set_reveal_child(false);
 
-        let error_panel_for_compile = error_panel.clone();
-        let editor_for_diag = editor_pane.clone();
-        let root_for_compile = project_root.clone();
-        let popout_pane_for_compile = popout_pane.clone();
-        let dep_graph_for_compile = dep_graph.clone();
-        let problems_for_compile = problems.clone();
-        let last_working = LastWorking::default();
-        let last_working_for_compile = last_working.clone();
-        let error_banner_lbl_for_compile = error_banner.clone();
-        let preview_for_compile = preview_pane.clone();
-        let problem_gen_for_compile: Rc<Cell<u64>> = Rc::new(Cell::new(0));
-        let _file_tree_holder_for_compile = file_tree_holder.clone();
-        let has_errors_for_compile = has_compile_errors.clone();
-
-        let compile_rev_for_start = compile_rev.clone();
-        let compile_bar_for_start = compile_progress.clone();
-        let compile_btn_for_start = compile_btn.clone();
-        // Holds the active pulse timer so we can cancel it before starting a new one.
-        let pulse_timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
-        // A preview that updates in under a moment shows nothing at all; only a
-        // slower one gets the progress bar and the gently pulsing button, so
-        // typing never makes the screen flicker.
-        let compile_epoch: Rc<std::cell::Cell<u32>> = Rc::new(std::cell::Cell::new(0));
-        let epoch_for_start = compile_epoch.clone();
-        preview_pane.set_on_compile_start(move || {
-            let mine = epoch_for_start.get().wrapping_add(1);
-            epoch_for_start.set(mine);
-            let (epoch, btn, rev_c, bar_c, slot_c) = (
-                epoch_for_start.clone(),
-                compile_btn_for_start.clone(),
-                compile_rev_for_start.clone(),
-                compile_bar_for_start.clone(),
-                pulse_timer.clone(),
-            );
-            glib::timeout_add_local_once(Duration::from_millis(900), move || {
-                if epoch.get() != mine {
-                    return;
-                }
-                if !super::a11y::reduced_motion() {
-                    btn.add_css_class("compiling-pulse");
-                }
-                rev_c.set_reveal_child(true);
-                if let Some(id) = slot_c.borrow_mut().take() {
-                    id.remove();
-                }
-                if super::a11y::reduced_motion() {
-                    // A still strip says "working" without moving.
-                    bar_c.set_fraction(0.5);
-                    return;
-                }
-                let (bar, rev, timer_slot) = (bar_c.clone(), rev_c.clone(), slot_c.clone());
-                let id = glib::timeout_add_local(Duration::from_millis(80), move || {
-                    if rev.reveals_child() {
-                        bar.pulse();
-                        glib::ControlFlow::Continue
-                    } else {
-                        *timer_slot.borrow_mut() = None;
-                        glib::ControlFlow::Break
-                    }
-                });
-                *slot_c.borrow_mut() = Some(id);
-            });
+        wire_compile_feedback(&CompileFeedbackCtx {
+            error_panel: error_panel.clone(),
+            editor_pane: editor_pane.clone(),
+            preview_pane: preview_pane.clone(),
+            popout_pane: popout_pane.clone(),
+            problems: problems.clone(),
+            dep_graph: dep_graph.clone(),
+            project_root: project_root.clone(),
+            has_compile_errors: has_compile_errors.clone(),
+            error_banner: error_banner.clone(),
+            compile_rev: compile_rev.clone(),
+            compile_progress: compile_progress.clone(),
+            compile_btn: compile_btn.clone(),
+            toast_overlay: toast_overlay.clone(),
         });
-
-        let compile_rev_for_cancel = compile_rev.clone();
-        let compile_btn_for_cancel = compile_btn.clone();
-        let epoch_for_cancel = compile_epoch.clone();
-        preview_pane.set_on_compile_cancelled(move || {
-            epoch_for_cancel.set(epoch_for_cancel.get().wrapping_add(1));
-            compile_btn_for_cancel.remove_css_class("compiling-pulse");
-            compile_rev_for_cancel.set_reveal_child(false);
-        });
-
-        let compile_rev_for_done = compile_rev.clone();
-        let compile_btn_for_done = compile_btn.clone();
-        let epoch_for_done = compile_epoch.clone();
-        preview_pane.set_on_compile_done(move |result, warnings| {
-            epoch_for_done.set(epoch_for_done.get().wrapping_add(1));
-            compile_btn_for_done.remove_css_class("compiling-pulse");
-            compile_rev_for_done.set_reveal_child(false);
-            problem_gen_for_compile.set(problem_gen_for_compile.get() + 1);
-            // Includes may have changed since the scope was last drawn.
-            problems_for_compile.set_lsp_scope(
-                preview_for_compile.root_file_path().as_deref(),
-                editor_for_diag.get_active_path().as_deref(),
-            );
-            match &result {
-                None => {
-                    *has_errors_for_compile.borrow_mut() = false;
-                    error_banner_lbl_for_compile.set_visible(false);
-                    preview_for_compile.set_stale(false);
-                    last_working_for_compile.record(preview_for_compile.compiled_texts());
-                    // A clean compile can still have warnings — deprecations,
-                    // unused imports. They are quiet notes: counted in the status
-                    // bar and listed in the panel on request, never opened by
-                    // themselves, and never a banner, toast or title change.
-                    let warns = if warnings.is_empty() {
-                        Vec::new()
-                    } else {
-                        parse_typst_errors(&warnings, &root_for_compile)
-                    };
-                    problems_for_compile.set_compile(warns);
-                    error_panel_for_compile.set_build_log(&warnings);
-                }
-                Some(stderr) => {
-                    let errors = parse_typst_errors(stderr, &root_for_compile);
-                    let stderr = stderr.clone();
-                    let show = {
-                        let problems = problems_for_compile.clone();
-                        let error_panel = error_panel_for_compile.clone();
-                        let pill = error_banner_lbl_for_compile.clone();
-                        let preview = preview_for_compile.clone();
-                        let has_errors = has_errors_for_compile.clone();
-                        move || {
-                            *has_errors.borrow_mut() = true;
-                            let err_count = errors
-                                .iter()
-                                .filter(|e| matches!(e.severity, Severity::Error))
-                                .count();
-                            let paused = err_count.max(1);
-                            pill.set_text(&format!(
-                                "Preview paused \u{2014} {paused} thing{} to look at",
-                                if paused == 1 { "" } else { "s" }
-                            ));
-                            pill.set_visible(true);
-                            preview.set_stale(true);
-                            problems.set_compile(errors);
-                            error_panel.set_build_log(&stderr);
-                        }
-                    };
-                    let wait = editor_for_diag
-                        .since_last_edit()
-                        .map(|d| ERROR_GRACE.saturating_sub(d))
-                        .unwrap_or_default();
-                    if wait.is_zero() {
-                        show();
-                    } else {
-                        let gen = problem_gen_for_compile.clone();
-                        let my_gen = gen.get();
-                        glib::timeout_add_local_once(wait, move || {
-                            if gen.get() == my_gen {
-                                show();
-                            }
-                        });
-                    }
-                }
-            }
-            dep_graph_for_compile.refresh(None);
-            if let Some(pane) = popout_pane_for_compile.borrow().as_ref() {
-                pane.refresh_display();
-            }
-        });
-
-        let editor_for_jump = editor_pane.clone();
-        error_panel.set_on_jump(move |path, line| {
-            if let Ok(content) = std::fs::read_to_string(&path) {
-                editor_for_jump.open_file(path.clone(), &content);
-            }
-            editor_for_jump.jump_to_line(&path, line);
-        });
-
-        // Export log: toast with saved path
-        {
-            let toast_for_export = toast_overlay.clone();
-            error_panel.set_on_export_done(move |path| {
-                let t = adw::Toast::new(&format!("Saved for a helper at {path}"));
-                t.set_timeout(4);
-                toast_for_export.say(t);
-            });
-        }
-
-        // "Still stuck?": what changed since the document last compiled cleanly,
-        // and a way back to it that Ctrl+Z can undo.
-        {
-            let editor_now = editor_pane.clone();
-            error_panel.set_stuck_source(last_working.clone(), move || editor_now.all_tab_texts());
-            let editor = editor_pane.clone();
-            let toasts = toast_overlay.clone();
-            error_panel.set_on_go_back(move |texts, when| {
-                let mut restored = Vec::new();
-                for (path, text) in texts {
-                    if editor.state_has_file(&path) {
-                        editor.set_content(&path, &text);
-                        restored.push(path);
-                    }
-                }
-                if restored.is_empty() {
-                    return;
-                }
-                let toast = adw::Toast::new(&format!("Went back to the version from {when}."));
-                toast.set_button_label(Some("Undo"));
-                let editor = editor.clone();
-                toast.connect_button_clicked(move |_| {
-                    for path in &restored {
-                        editor.undo_in(path);
-                    }
-                });
-                toasts.say(toast);
-            });
-        }
-
-        // Try-Fix: look up the matching pattern for this error's message and apply
-        // its fix at the reported line, via an undoable buffer replace.
-        {
-            let editor_for_fix = editor_pane.clone();
-            {
-                let editor_for_src = editor_pane.clone();
-                error_panel.set_source_line_provider(move |path, line| {
-                    editor_for_src.line_text(path, line)
-                });
-            }
-            let fix_handler: Rc<dyn Fn(DiagMark)> = {
-                let editor = editor_for_fix.clone();
-                let toasts = toast_overlay.clone();
-                Rc::new(move |mark: DiagMark| {
-                    // The problem may be in a file that isn't the active tab, or
-                    // isn't open at all: fix that file, not whatever is in front.
-                    if !editor.state_has_file(&mark.file) {
-                        if let Ok(content) = std::fs::read_to_string(&mark.file) {
-                            editor.open_file(mark.file.clone(), &content);
-                        }
-                    }
-                    match editor.apply_fix(&mark) {
-                        FixOutcome::Fixed => {}
-                        FixOutcome::NotApplicable => {
-                            toasts.say(adw::Toast::new(
-                                "That part of the document has changed, so the fix no longer fits.",
-                            ));
-                        }
-                        FixOutcome::DidNotHelp => {
-                            let toast = adw::Toast::new("That didn't fix it.");
-                            toast.set_button_label(Some("Undo"));
-                            let editor = editor.clone();
-                            let file = mark.file.clone();
-                            toast.connect_button_clicked(move |_| editor.undo_in(&file));
-                            toasts.say(toast);
-                        }
-                    }
-                })
-            };
-            {
-                let handler = fix_handler.clone();
-                error_panel.set_on_try_fix(move |mark| handler(mark));
-            }
-            {
-                let handler = fix_handler.clone();
-                editor_pane.set_on_fix_request(move |mark| handler(mark));
-            }
-        }
 
         let start_tour_after_welcome: Rc<RefCell<Option<Box<dyn FnOnce()>>>> =
             Rc::new(RefCell::new(None));
@@ -2619,179 +2386,12 @@ impl AppWindow {
             let ep = editor_pane.clone();
             search_panel.set_on_replace_open(move |path, text| ep.set_content(&path, &text));
         }
-        {
-            // After anything that may have brought files down from GitHub (the sync
-            // button, Get Latest, replacing with GitHub's copy, the quiet auto
-            // backup), an open document's file can be newer than what's on screen.
-            // Without this an open document kept showing its old text — so "Get
-            // Latest" looked as if it had done nothing.
-            //
-            // Text doesn't change under the writer's eyes unless they chose that
-            // in Settings → Comfort: by default Zerkalo asks first. Either way,
-            // what arrived is kept as a saved version before anything else
-            // happens, so a later save of the old text can't lose it.
-            let ep = editor_pane.clone();
-            let toasts = toast_overlay.clone();
-            let cfg = current_config.clone();
-            let root = project_root.clone();
-            let pending: Rc<RefCell<Option<adw::Toast>>> = Rc::new(RefCell::new(None));
-            let seen = Rc::new(Cell::new(crate::git_sync::syncs_finished()));
-            glib::timeout_add_local(Duration::from_millis(1000), move || {
-                if crate::git_sync::sync_active() {
-                    return glib::ControlFlow::Continue;
-                }
-                let now = crate::git_sync::syncs_finished();
-                if now == seen.get() {
-                    // No sync of Zerkalo's own since the last look: check for a
-                    // file changed by something else (a sync folder, another
-                    // editor, a terminal), which would otherwise be written over.
-                    let outside = ep.outside_changes();
-                    for (path, text) in outside.arrived.iter().chain(&outside.under_typing) {
-                        save_snapshot(&root, path, text);
-                    }
-                    if !outside.arrived.is_empty() {
-                        let names = file_list(outside.arrived.iter().map(|(p, _)| p).collect());
-                        let t = if cfg.borrow().comfort.arriving_writing
-                            == crate::config::ArrivingWriting::Update
-                        {
-                            for (path, text) in &outside.arrived {
-                                ep.take_arrival(path, text);
-                            }
-                            adw::Toast::new(&format!(
-                                "{names} changed outside Zerkalo, so it now shows the newer \
-                                 writing. Ctrl+Z brings back what was there."
-                            ))
-                        } else {
-                            let t = adw::Toast::new(&format!(
-                                "{names} changed outside Zerkalo. What's on screen hasn't \
-                                 changed, and the newer writing is kept in ☰ → Recover…."
-                            ));
-                            let ep = ep.clone();
-                            let arrived = outside.arrived.clone();
-                            t.set_button_label(Some("Show it"));
-                            t.connect_button_clicked(move |_| {
-                                for (path, text) in &arrived {
-                                    if !ep.is_modified(path) {
-                                        ep.take_arrival(path, text);
-                                    }
-                                }
-                            });
-                            t
-                        };
-                        t.set_timeout(0);
-                        toasts.say(t);
-                    }
-                    if !outside.under_typing.is_empty() {
-                        let t = adw::Toast::new(&format!(
-                            "{} changed outside Zerkalo while you were writing. Your version \
-                             stays on screen; the other one is kept in ☰ → Recover….",
-                            file_list(outside.under_typing.iter().map(|(p, _)| p).collect())
-                        ));
-                        t.set_timeout(0);
-                        toasts.say(t);
-                    }
-                    return glib::ControlFlow::Continue;
-                }
-                seen.set(now);
-                let (arrived, skipped) = ep.arrivals();
-                for path in &skipped {
-                    if let Ok(text) = std::fs::read_to_string(path) {
-                        save_snapshot(&root, path, &text);
-                    }
-                }
-                for (path, text) in &arrived {
-                    save_snapshot(&root, path, text);
-                }
-                tracing::info!(
-                    "After a sync: {} open document(s) have newer writing, {} with unsaved typing",
-                    arrived.len(),
-                    skipped.len()
-                );
-                if !arrived.is_empty() {
-                    let names = file_list(arrived.iter().map(|(p, _)| p).collect());
-                    if let Some(old) = pending.borrow_mut().take() {
-                        old.dismiss();
-                    }
-                    if cfg.borrow().comfort.arriving_writing
-                        == crate::config::ArrivingWriting::Update
-                    {
-                        for (path, text) in &arrived {
-                            ep.take_arrival(path, text);
-                        }
-                        let t = adw::Toast::new(&format!(
-                            "Updated {names} with what arrived from your online backup. \
-                             Ctrl+Z in a document brings back what was there."
-                        ));
-                        t.set_timeout(10);
-                        toasts.say(t);
-                    } else {
-                        // What's on screen now, so "Show it" can tell whether the
-                        // person has written since and must not be overwritten.
-                        let before: Vec<(PathBuf, String, String)> = {
-                            let on_screen = ep.all_tab_texts();
-                            arrived
-                                .iter()
-                                .filter_map(|(path, text)| {
-                                    on_screen
-                                        .iter()
-                                        .find(|(p, _)| p == path)
-                                        .map(|(_, now)| (path.clone(), now.clone(), text.clone()))
-                                })
-                                .collect()
-                        };
-                        let t = adw::Toast::new(&format!(
-                            "Newer writing for {names} arrived from your online backup. \
-                             What's on screen hasn't changed."
-                        ));
-                        t.set_button_label(Some("Show it"));
-                        t.set_timeout(0);
-                        let (ep, toasts_c, pending_c) =
-                            (ep.clone(), toasts.clone(), pending.clone());
-                        t.connect_button_clicked(move |_| {
-                            pending_c.borrow_mut().take();
-                            let on_screen = ep.all_tab_texts();
-                            let mut kept = Vec::new();
-                            for (path, was, arrived) in &before {
-                                let same = on_screen.iter().any(|(p, now)| p == path && now == was);
-                                if same {
-                                    ep.take_arrival(path, arrived);
-                                } else {
-                                    kept.push(path);
-                                }
-                            }
-                            let msg = if kept.is_empty() {
-                                "Done. Ctrl+Z in a document brings back what was there.".to_string()
-                            } else {
-                                format!(
-                                    "You've written in {} since, so it was left as it is. What \
-                                     arrived is kept as a saved version in ☰ → Recover….",
-                                    file_list(kept)
-                                )
-                            };
-                            let t = adw::Toast::new(&msg);
-                            t.set_timeout(10);
-                            toasts_c.say(t);
-                        });
-                        *pending.borrow_mut() = Some(t.clone());
-                        toasts.say(t);
-                    }
-                }
-                if !skipped.is_empty() {
-                    let t = adw::Toast::new(&format!(
-                        "Newer writing arrived for {}, which has typing here that isn't saved, \
-                         so it was left as it is. What arrived is kept as a saved version in \
-                         ☰ → Recover….",
-                        file_list(skipped.iter().collect())
-                    ));
-                    t.set_timeout(12);
-                    toasts.say(t);
-                }
-                // Everything that arrived is handled (and kept as a version), so
-                // the outside-change check starts again from the files as they are.
-                ep.restamp_all();
-                glib::ControlFlow::Continue
-            });
-        }
+        arrivals::watch_arriving_writing(
+            &editor_pane,
+            &toast_overlay,
+            &current_config,
+            &project_root,
+        );
         {
             // A save about to replace writing that arrived from outside Zerkalo
             // keeps that writing as a saved version first.
