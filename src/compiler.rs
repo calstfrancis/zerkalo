@@ -110,7 +110,8 @@ pub fn install_package(spec_str: &str) -> Result<(), String> {
 /// Two things can replace the file on disk: the bibliography as it is now
 /// (`bib_live` — a Kartoteka vault's entries rather than its possibly stale
 /// `library.yml`, or the original of a Zerkalo copy), and, for `.bib`, a
-/// lenient fix of malformed dates (see `bib_sanitize`). `None` means the file
+/// lenient fix of malformed dates and subtitles folded into their titles
+/// (see `bib_sanitize`). `None` means the file
 /// on disk is right as it is.
 type ServedBib = Option<String>;
 static SERVED_BIB_CACHE: OnceLock<Mutex<HashMap<PathBuf, (crate::bib_live::Stamp, ServedBib)>>> =
@@ -138,7 +139,7 @@ fn served_bib(path: &Path) -> ServedBib {
     let value = if is_bib {
         live.clone()
             .or_else(|| std::fs::read_to_string(path).ok())
-            .and_then(|raw| crate::bib_sanitize::sanitize_bib(&raw))
+            .and_then(|raw| crate::bib_sanitize::prepare_for_typst(&raw))
             .or(live)
     } else {
         live
@@ -1067,9 +1068,63 @@ pub fn compile_to_pdf_bytes(
     sys_inputs: &HashMap<String, String>,
     extra_root: Option<&Path>,
 ) -> Result<Vec<u8>, String> {
+    compile_to_pdf_bytes_as(root_file, overrides, sys_inputs, extra_root, PdfKind::Plain)
+}
+
+/// What a PDF export is for, which decides the standard it must meet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PdfKind {
+    /// For reading and printing: no standard enforced (still tagged).
+    #[default]
+    Plain,
+    /// PDF/A-2b, for a library, repository or thesis office that keeps files for
+    /// the long term: every font embedded, nothing that depends on outside files.
+    Archive,
+    /// PDF/UA-1, for readers who use a screen reader.
+    Accessible,
+    /// Both at once: PDF/A-2a with PDF/UA-1.
+    ArchiveAndAccessible,
+}
+
+impl PdfKind {
+    pub const ALL: [PdfKind; 4] = [
+        PdfKind::Plain,
+        PdfKind::Archive,
+        PdfKind::Accessible,
+        PdfKind::ArchiveAndAccessible,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PdfKind::Plain => "For reading and printing",
+            PdfKind::Archive => "For archiving (PDF/A-2b)",
+            PdfKind::Accessible => "Accessible (PDF/UA-1)",
+            PdfKind::ArchiveAndAccessible => "Archiving and accessible (PDF/A-2a, PDF/UA-1)",
+        }
+    }
+
+    fn standards(self) -> Vec<typst_pdf::PdfStandard> {
+        use typst_pdf::PdfStandard as S;
+        match self {
+            PdfKind::Plain => vec![],
+            PdfKind::Archive => vec![S::A_2b],
+            PdfKind::Accessible => vec![S::Ua_1],
+            PdfKind::ArchiveAndAccessible => vec![S::A_2a, S::Ua_1],
+        }
+    }
+}
+
+/// Like [`compile_to_pdf_bytes`], meeting the standard `kind` asks for.
+pub fn compile_to_pdf_bytes_as(
+    root_file: &Path,
+    overrides: &HashMap<PathBuf, String>,
+    sys_inputs: &HashMap<String, String>,
+    extra_root: Option<&Path>,
+    kind: PdfKind,
+) -> Result<Vec<u8>, String> {
     let world = ZerkaloWorld::new(root_file, overrides.clone(), sys_inputs, extra_root)?;
     let (doc, _warnings) = finish::<PagedDocument>(&world, typst::compile(&world))?;
-    pdf_bytes_from_document(&doc)
+    pdf_bytes_with(&doc, kind)
 }
 
 /// Marks a compile as HTML-bound, so templates can lay out without `place`
@@ -1127,12 +1182,45 @@ pub fn compile_to_html_for_export(
 /// and uses the result twice — the PDF goes to the print portal, and the
 /// document itself stays around to raster-render pages if no portal is there.
 pub fn pdf_bytes_from_document(doc: &PagedDocument) -> Result<Vec<u8>, String> {
-    typst_pdf::pdf(doc, &typst_pdf::PdfOptions::default()).map_err(|errors| {
-        errors
-            .iter()
-            .map(|e| e.message.to_string())
-            .collect::<Vec<_>>()
-            .join("\n")
+    pdf_bytes_with(doc, PdfKind::Plain)
+}
+
+fn pdf_bytes_with(doc: &PagedDocument, kind: PdfKind) -> Result<Vec<u8>, String> {
+    let standards =
+        typst_pdf::PdfStandards::new(&kind.standards()).map_err(|e| e.message().to_string())?;
+    // PDF/A needs a creation date; the document's own `set document(date:)` wins.
+    let timestamp = {
+        use chrono::{Datelike, Offset, Timelike};
+        let now = chrono::Local::now();
+        typst::foundations::Datetime::from_ymd_hms(
+            now.year(),
+            now.month() as u8,
+            now.day() as u8,
+            now.hour() as u8,
+            now.minute() as u8,
+            now.second() as u8,
+        )
+        .and_then(|dt| {
+            typst_pdf::Timestamp::new_local(dt, now.offset().fix().local_minus_utc() / 60)
+        })
+    };
+    let options = typst_pdf::PdfOptions {
+        creator: typst::foundations::Smart::Custom(Some("Zerkalo".into())),
+        standards,
+        timestamp,
+        ..Default::default()
+    };
+    typst_pdf::pdf(doc, &options).map_err(|errors| {
+        let mut lines: Vec<String> = errors.iter().map(|e| e.message.to_string()).collect();
+        lines.dedup();
+        if kind != PdfKind::Plain && lines.iter().any(|l| l.to_lowercase().contains("title")) {
+            lines.push(
+                "An accessible PDF needs a title. Add #set document(title: \"…\") near the \
+                 top of the document, or apply a template again, which adds one."
+                    .into(),
+            );
+        }
+        lines.join("\n")
     })
 }
 
@@ -1478,6 +1566,46 @@ mod tests {
         let layer = sync.text_layer();
         let (a, b) = layer.everything().unwrap();
         layer.text_between(a, b)
+    }
+
+    #[test]
+    fn each_kind_of_pdf_meets_its_standard() {
+        let dir = std::env::temp_dir().join(format!("zk_pdfkind_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("main.typ");
+        std::fs::write(
+            &path,
+            "#let doc-title = \"A Study\"\n#let doc-author = \"\"\n\
+             #set document(title: doc-title, author: if doc-author == \"\" { () } else { doc-author })\n\
+             = Introduction\nSome text.\n",
+        )
+        .unwrap();
+        for kind in PdfKind::ALL {
+            let pdf = compile_to_pdf_bytes_as(&path, &HashMap::new(), &HashMap::new(), None, kind)
+                .unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+            let text = String::from_utf8_lossy(&pdf);
+            match kind {
+                PdfKind::Plain => assert!(!text.contains("pdfaid:part")),
+                PdfKind::Archive => assert!(text.contains("pdfaid:part"), "{kind:?}"),
+                PdfKind::Accessible => assert!(text.contains("pdfuaid:part"), "{kind:?}"),
+                PdfKind::ArchiveAndAccessible => {
+                    assert!(text.contains("pdfaid:part") && text.contains("pdfuaid:part"))
+                }
+            }
+            assert!(text.contains("A Study"), "{kind:?} should carry the title");
+        }
+
+        std::fs::write(&path, "= Introduction\nSome text.\n").unwrap();
+        let err = compile_to_pdf_bytes_as(
+            &path,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+            PdfKind::Accessible,
+        )
+        .expect_err("PDF/UA needs a title");
+        assert!(err.contains("#set document(title:"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1838,6 +1966,33 @@ mod tests {
         );
         assert!(result.unwrap().starts_with(b"%PDF-"));
 
+        let _ = std::fs::remove_dir_all(&doc_dir);
+    }
+
+    /// hayagriva ignores biblatex's `subtitle`; Zerkalo folds it into the
+    /// title so the printed bibliography keeps it.
+    #[test]
+    fn a_bib_subtitle_reaches_the_printed_bibliography() {
+        let doc_dir =
+            std::env::temp_dir().join(format!("zerkalo_subtitle_test_{}", std::process::id()));
+        std::fs::create_dir_all(&doc_dir).unwrap();
+        std::fs::write(
+            doc_dir.join("refs.bib"),
+            "@book{barth1975,\n  title = {Church Dogmatics},\n  subtitle = {The Doctrine of the Word of God},\n  author = {Barth, Karl},\n  year = {1975},\n}\n",
+        )
+        .unwrap();
+        let doc_path = doc_dir.join("main.typ");
+        std::fs::write(
+            &doc_path,
+            "See @barth1975.\n\n#bibliography(\"refs.bib\")\n",
+        )
+        .unwrap();
+        let html =
+            compile_to_html(&doc_path, &HashMap::new(), &HashMap::new(), None).expect("compiles");
+        assert!(
+            html.contains("The Doctrine of the Word of God"),
+            "the subtitle is printed: {html}"
+        );
         let _ = std::fs::remove_dir_all(&doc_dir);
     }
 

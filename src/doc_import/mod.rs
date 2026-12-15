@@ -91,6 +91,8 @@ pub enum Inline {
         kind: crate::comments::SuggestionKind,
         body: Vec<Inline>,
     },
+    /// A footnote (or endnote) at this point, as its paragraphs.
+    Footnote(Vec<Vec<Inline>>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -193,6 +195,11 @@ fn collect_tracked_in_inlines(inlines: &[Inline], out: &mut Vec<TrackedChange>) 
             }
             Inline::Bold(inner) | Inline::Italic(inner) => collect_tracked_in_inlines(inner, out),
             Inline::Link { body, .. } => collect_tracked_in_inlines(body, out),
+            Inline::Footnote(paras) => {
+                for p in paras {
+                    collect_tracked_in_inlines(p, out);
+                }
+            }
             Inline::Text(_) | Inline::Code(_) | Inline::Break => {}
         }
     }
@@ -206,6 +213,11 @@ fn flatten_inline_plain(inlines: &[Inline], out: &mut String) {
             Inline::Link { body, .. } => flatten_inline_plain(body, out),
             Inline::Tracked { body, .. } => flatten_inline_plain(body, out),
             Inline::Break => out.push('\n'),
+            Inline::Footnote(paras) => {
+                for p in paras {
+                    flatten_inline_plain(p, out);
+                }
+            }
         }
     }
 }
@@ -283,6 +295,20 @@ fn emit_inlines(items: &[Inline], out: &mut String) {
             }
             Inline::Break => out.push_str(" \\\n"),
             Inline::Tracked { body, .. } => emit_inlines(body, out),
+            Inline::Footnote(paras) => {
+                // A note's text never starts with a space, which would sit
+                // between the mark and the note's first word.
+                out.push_str("#footnote[");
+                for (i, p) in paras.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str("\n\n");
+                    }
+                    let mut text = String::new();
+                    emit_inlines(p, &mut text);
+                    out.push_str(text.trim());
+                }
+                out.push(']');
+            }
         }
     }
 }

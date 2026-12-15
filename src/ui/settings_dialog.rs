@@ -1066,6 +1066,7 @@ impl SettingsDialog {
             let export_open_after_cur = current.export_open_after;
             let export_open_in_pereplyot_cur = current.export_open_in_pereplyot;
             let export_cited_refs_cur = current.export_cited_refs;
+            let export_pdf_kind_cur = current.export_pdf_kind;
             let auto_save_idle_ms_cur = current.auto_save_idle_ms;
             // Owned by the status bar's "autosave" toggle, like Autocorrect above.
             let autosave_document_cur = current.autosave_document;
@@ -1211,6 +1212,7 @@ impl SettingsDialog {
                     export_open_after: export_open_after_cur,
                     export_open_in_pereplyot: export_open_in_pereplyot_cur,
                     export_cited_refs: export_cited_refs_cur,
+                    export_pdf_kind: export_pdf_kind_cur,
                     recent_searches: recent_searches_cur.clone(),
                     active_profile: active_profile_cur.clone(),
                     auto_save_idle_ms: auto_save_idle_ms_cur,

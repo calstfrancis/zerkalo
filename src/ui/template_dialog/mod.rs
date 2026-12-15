@@ -197,6 +197,10 @@ const LANGUAGES: &[(&str, &str, &str)] = &[
 /// useful once you're editing the document by hand, but reads as the
 /// densest unexplained code in the whole creation flow if it's always on —
 /// so it moves to a tooltip instead of living in the subtitle.
+/// tablex is unmaintained and native `table` does what it did. It stays in
+/// [`EXTRA_PACKAGES`] so a document that imports it keeps its import.
+const RETIRED_PACKAGE: &str = "pkg_tablex";
+
 const EXTRA_PACKAGES: &[(&str, &str, &str, &str)] = &[
     (
         "pkg_droplet",
@@ -230,11 +234,10 @@ const EXTRA_PACKAGES: &[(&str, &str, &str, &str)] = &[
     (
         "pkg_tablex",
         "Tablex",
-        "Advanced tables with merged cells (colspan/rowspan), repeating headers across pages, \
-         and per-cell/line styling.",
-        "Used via #tablex(...), like Typst's built-in #table() but with finer control. Most \
-         of this was upstreamed into native tables in Typst 0.11+, so plain #table() may \
-         already suffice.",
+        "No longer maintained. Typst's own #table() now merges cells, repeats headers across \
+         pages and styles lines, so new documents use that instead.",
+        "Shown only for a document that already imports tablex, so its tables keep working. \
+         Turn it off once its tables use #table().",
     ),
     (
         "pkg_marginalia",
@@ -1275,6 +1278,15 @@ fn build_packages_tab(notebook: &Notebook) -> PackagesTab {
         sw.set_active(false);
         if !syntax.is_empty() {
             sw.set_tooltip_text(Some(syntax));
+        }
+        if *key == RETIRED_PACKAGE {
+            // Offered only to a document that already imports it.
+            sw.set_visible(false);
+            sw.connect_active_notify(|sw| {
+                if sw.is_active() {
+                    sw.set_visible(true);
+                }
+            });
         }
         pkg_group.add(&sw);
         pkg_switches.push((key.to_string(), sw));

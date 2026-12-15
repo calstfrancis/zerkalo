@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 use std::io::Write as _;
 
-use super::convert::{Block, Cell, Doc, Fmt, ListKind, PStyle, Para, Run};
+use super::convert::{Block, Cell, Doc, Fmt, ListKind, PStyle, PageNumber, Para, Run, Side};
 use super::source::{HeadingLook, HeadingLooks, Size};
 use super::Target;
 
@@ -22,22 +22,25 @@ pub fn write(doc: &Doc, looks: &HeadingLooks, target: Target) -> Result<Vec<u8>,
 
     parts.push((
         "[Content_Types].xml".into(),
-        content_types(doc).into_bytes(),
+        content_types(doc, target).into_bytes(),
     ));
     parts.push(("_rels/.rels".into(), ROOT_RELS.as_bytes().to_vec()));
     parts.push(("docProps/core.xml".into(), core_xml(doc).into_bytes()));
     parts.push(("docProps/app.xml".into(), APP_XML.as_bytes().to_vec()));
     parts.push(("word/document.xml".into(), body.into_bytes()));
     parts.push(("word/footnotes.xml".into(), footnotes.into_bytes()));
+    if let Some((name, xml)) = page_number_part(doc, target) {
+        parts.push((format!("word/{name}"), xml.into_bytes()));
+    }
     parts.push((
         "word/styles.xml".into(),
-        styles_xml(doc, looks).into_bytes(),
+        styles_xml(doc, looks, target).into_bytes(),
     ));
     parts.push(("word/numbering.xml".into(), numbering_xml(doc).into_bytes()));
     parts.push(("word/settings.xml".into(), SETTINGS_XML.as_bytes().to_vec()));
     parts.push((
         "word/_rels/document.xml.rels".into(),
-        rels.document_rels(doc).into_bytes(),
+        rels.document_rels(doc, target).into_bytes(),
     ));
     parts.push((
         "word/_rels/footnotes.xml.rels".into(),
@@ -70,6 +73,8 @@ struct Rels {
     doc_links: Vec<usize>,
     note_links: Vec<usize>,
     in_notes: bool,
+    /// The next paragraph starts a new page (a `#pagebreak()` came before it).
+    page_break_next: bool,
 }
 
 impl Rels {
@@ -85,7 +90,7 @@ impl Rels {
         format!("rIdLink{idx}")
     }
 
-    fn document_rels(&self, doc: &Doc) -> String {
+    fn document_rels(&self, doc: &Doc, target: Target) -> String {
         let mut out = String::from(XML_DECL);
         out.push_str(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
         for (id, ty, target) in [
@@ -97,6 +102,13 @@ impl Rels {
             let _ = write!(
                 out,
                 r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{ty}" Target="{target}"/>"#
+            );
+        }
+        if let Some((name, _)) = page_number_part(doc, target) {
+            let ty = name.trim_end_matches("1.xml");
+            let _ = write!(
+                out,
+                r#"<Relationship Id="rIdPageNumber" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{ty}" Target="{name}"/>"#
             );
         }
         image_rels(doc, &mut out);
@@ -146,9 +158,31 @@ fn document_xml(doc: &Doc, target: Target, rels: &mut Rels) -> String {
     let mut out = String::from(XML_DECL);
     let _ = write!(out, "<w:document {NS}><w:body>");
     let mut ids = DrawingIds::default();
+    // A hand-in file keeps the document's page breaks, and a title page followed by
+    // `counter(page).update(1)` becomes a section of its own with no page number, so
+    // the first page of the paper proper is page 1, as in the PDF.
+    let mut restart_pending = false;
+    let mut first_section = true;
+    let mut starts_at_one = false;
     for block in &doc.blocks {
-        write_block(&mut out, block, doc, target, rels, &mut ids);
+        match block {
+            Block::RestartNumbering if target == Target::Submission => restart_pending = true,
+            Block::PageBreak if target == Target::Submission => {
+                if restart_pending {
+                    out.push_str("<w:p><w:pPr>");
+                    section_props(&mut out, doc, target, !first_section, starts_at_one);
+                    out.push_str("</w:pPr></w:p>");
+                    first_section = false;
+                    starts_at_one = true;
+                    restart_pending = false;
+                } else {
+                    rels.page_break_next = true;
+                }
+            }
+            _ => write_block(&mut out, block, doc, target, rels, &mut ids),
+        }
     }
+    rels.page_break_next = false;
     if target == Target::Canva && !doc.notes.is_empty() {
         let heading = Para {
             style: PStyle::NotesHeading,
@@ -166,15 +200,83 @@ fn document_xml(doc: &Doc, target: Target, rels: &mut Rels) -> String {
             }
         }
     }
-    let s = &doc.style;
-    let _ = write!(
-        out,
-        r#"<w:sectPr><w:footnotePr><w:numFmt w:val="decimal"/></w:footnotePr><w:pgSz w:w="{}" w:h="{}"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#,
-        (s.page_width * TWIPS).round(),
-        (s.page_height * TWIPS).round()
-    );
+    section_props(&mut out, doc, target, true, starts_at_one);
     out.push_str("</w:body></w:document>");
     out
+}
+
+/// A section's page setup. Only the hand-in file carries the document's own margins
+/// and page number; the layout targets keep plain one-inch margins for the designer.
+fn section_props(out: &mut String, doc: &Doc, target: Target, numbered: bool, starts_at_one: bool) {
+    let s = &doc.style;
+    let tw = |pt: f64| (pt * TWIPS).round() as i64;
+    out.push_str("<w:sectPr>");
+    if numbered && target == Target::Submission {
+        match s.page_number {
+            PageNumber::Footer(_) => {
+                out.push_str(r#"<w:footerReference w:type="default" r:id="rIdPageNumber"/>"#)
+            }
+            PageNumber::Header(..) => {
+                out.push_str(r#"<w:headerReference w:type="default" r:id="rIdPageNumber"/>"#)
+            }
+            PageNumber::None => {}
+        }
+    }
+    out.push_str(r#"<w:footnotePr><w:numFmt w:val="decimal"/></w:footnotePr>"#);
+    let _ = write!(
+        out,
+        r#"<w:pgSz w:w="{}" w:h="{}"/>"#,
+        tw(s.page_width),
+        tw(s.page_height)
+    );
+    if target == Target::Submission {
+        let [top, right, bottom, left] = s.margins.map(tw);
+        let _ = write!(
+            out,
+            r#"<w:pgMar w:top="{top}" w:right="{right}" w:bottom="{bottom}" w:left="{left}" w:header="{}" w:footer="{}" w:gutter="0"/>"#,
+            (top / 2).min(720),
+            (bottom / 2).min(720)
+        );
+    } else {
+        out.push_str(r#"<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>"#);
+    }
+    if starts_at_one {
+        out.push_str(r#"<w:pgNumType w:start="1"/>"#);
+    }
+    out.push_str("</w:sectPr>");
+}
+
+/// The header or footer part that shows the page number in a hand-in file, as
+/// (file name, XML).
+fn page_number_part(doc: &Doc, target: Target) -> Option<(&'static str, String)> {
+    if target != Target::Submission {
+        return None;
+    }
+    let (name, tag, side, words) = match &doc.style.page_number {
+        PageNumber::None => return None,
+        PageNumber::Footer(side) => ("footer1.xml", "w:ftr", *side, ""),
+        PageNumber::Header(side, words) => ("header1.xml", "w:hdr", *side, words.as_str()),
+    };
+    let jc = match side {
+        Side::Left => "left",
+        Side::Center => "center",
+        Side::Right => "right",
+    };
+    let mut out = String::from(XML_DECL);
+    let _ = write!(
+        out,
+        r#"<{tag} {NS}><w:p><w:pPr><w:jc w:val="{jc}"/></w:pPr>"#
+    );
+    if !words.is_empty() {
+        let _ = write!(
+            out,
+            r#"<w:r><w:t xml:space="preserve">{} </w:t></w:r>"#,
+            esc(words)
+        );
+    }
+    out.push_str(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#);
+    let _ = write!(out, "</w:p></{tag}>");
+    Some((name, out))
 }
 
 fn notes_title(lang: &str) -> &'static str {
@@ -192,7 +294,7 @@ fn footnotes_xml(doc: &Doc, target: Target, rels: &mut Rels) -> String {
     let _ = write!(out, "<w:footnotes {NS}>");
     out.push_str(r#"<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>"#);
     out.push_str(r#"<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"#);
-    if target == Target::InDesign {
+    if target != Target::Canva {
         rels.in_notes = true;
         let mut ids = DrawingIds { next: 1000 };
         for (i, note) in doc.notes.iter().enumerate() {
@@ -227,7 +329,13 @@ fn write_block(
 ) {
     match block {
         Block::Para(p) => write_para(out, p, doc, target, rels, ids, None),
-        Block::Table(rows) => write_table(out, rows, doc, target, rels, ids),
+        Block::Table(rows) => {
+            if std::mem::take(&mut rels.page_break_next) {
+                out.push_str(r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#);
+            }
+            write_table(out, rows, doc, target, rels, ids)
+        }
+        Block::PageBreak | Block::RestartNumbering => {}
     }
 }
 
@@ -249,13 +357,16 @@ fn style_id(style: PStyle) -> String {
     }
 }
 
-fn para_open(out: &mut String, p: &Para, target: Target) {
+fn para_open(out: &mut String, p: &Para, target: Target, page_break_before: bool) {
     out.push_str("<w:p><w:pPr>");
     let id = match (p.style, target) {
         (PStyle::NoteText, Target::Canva) => "EndnoteText".to_string(),
         (style, _) => style_id(style),
     };
     let _ = write!(out, r#"<w:pStyle w:val="{id}"/>"#);
+    if page_break_before {
+        out.push_str("<w:pageBreakBefore/>");
+    }
     if let Some((num, level)) = p.list {
         let _ = write!(
             out,
@@ -274,7 +385,8 @@ fn write_para(
     ids: &mut DrawingIds,
     prefix: Option<&str>,
 ) {
-    para_open(out, p, target);
+    let page_break = std::mem::take(&mut rels.page_break_next);
+    para_open(out, p, target, page_break);
     if let Some(prefix) = prefix {
         write_text_run(out, prefix, &Fmt::default());
     }
@@ -291,7 +403,7 @@ fn write_para_with_ref(
     rels: &mut Rels,
     ids: &mut DrawingIds,
 ) {
-    para_open(out, p, target);
+    para_open(out, p, target, false);
     out.push_str(
         r#"<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>"#,
     );
@@ -321,7 +433,7 @@ fn write_runs(
                 }
             }
             Run::NoteRef(idx) => match target {
-                Target::InDesign => {
+                Target::InDesign | Target::Submission => {
                     let _ = write!(
                         out,
                         r#"<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="{}"/></w:r>"#,
@@ -482,8 +594,35 @@ fn heading_look(looks: &HeadingLooks, level: u8) -> Option<&HeadingLook> {
         .map(|(_, look)| look)
 }
 
-fn styles_xml(doc: &Doc, looks: &HeadingLooks) -> String {
+/// Word's line spacing as a multiple of single, from Typst's `leading` (the gap
+/// between lines). Zerkalo's own Single, 1.5 Lines and Double are 0.65em, 1.07em
+/// and 1.65em of leading, measured against the rendered line pitch, so the scale is
+/// one line per em of leading above 0.65em; values near 1, 1.5 or 2 snap to them,
+/// since that is what a submission rule asks for.
+pub(crate) fn line_multiple(leading: f64, size: f64) -> f64 {
+    if size <= 0.0 {
+        return 1.0;
+    }
+    let m = (1.0 + (leading / size - 0.65)).max(1.0);
+    for snap in [1.0, 1.5, 2.0] {
+        if (m - snap).abs() <= 0.15 {
+            return snap;
+        }
+    }
+    (m * 20.0).round() / 20.0
+}
+
+fn styles_xml(doc: &Doc, looks: &HeadingLooks, target: Target) -> String {
     let s = &doc.style;
+    let submission = target == Target::Submission;
+    // In a hand-in file, line spacing is Word's own "multiple" (Single, 1.5, Double),
+    // which is what a professor checks; elsewhere it mirrors the line pitch exactly.
+    let auto_line = |m: f64| {
+        format!(
+            r#"w:line="{}" w:lineRule="auto""#,
+            (240.0 * m).round() as i64
+        )
+    };
     let font = esc(&s.font);
     let half = |pt: f64| (pt * 2.0).round() as i64;
     let tw = |pt: f64| (pt * TWIPS).round() as i64;
@@ -505,10 +644,17 @@ fn styles_xml(doc: &Doc, looks: &HeadingLooks) -> String {
     );
     let _ = write!(
         out,
-        r#"<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/><w:sz w:val="{sz}"/><w:szCs w:val="{sz}"/><w:lang w:val="{lang}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="{line}" w:lineRule="atLeast"/></w:pPr></w:pPrDefault></w:docDefaults>"#,
+        r#"<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/><w:sz w:val="{sz}"/><w:szCs w:val="{sz}"/><w:lang w:val="{lang}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" {line}/></w:pPr></w:pPrDefault></w:docDefaults>"#,
         sz = half(s.size),
         lang = esc(&s.lang),
-        line = pitch(s.size, s.leading)
+        line = if submission {
+            auto_line(line_multiple(s.leading, s.size))
+        } else {
+            format!(
+                r#"w:line="{}" w:lineRule="atLeast""#,
+                pitch(s.size, s.leading)
+            )
+        }
     );
 
     let para = |out: &mut String,
@@ -650,10 +796,20 @@ fn styles_xml(doc: &Doc, looks: &HeadingLooks) -> String {
         "BlockQuote",
         "Block Quote",
         Some("Normal"),
-        &format!(
-            r#"<w:spacing w:before="{0}" w:after="{0}"/><w:ind w:left="720" w:right="720"/>{jc}"#,
-            after.max(tw(s.size * 0.5))
-        ),
+        &if submission {
+            // Single-spaced and indented from the left only, with a line above and
+            // below: what Chicago, Turabian, SBL, MLA and APA have in common.
+            format!(
+                r#"<w:spacing w:before="{0}" w:after="{0}" {1}/><w:ind w:left="720"/>{jc}"#,
+                tw(s.size),
+                auto_line(1.0)
+            )
+        } else {
+            format!(
+                r#"<w:spacing w:before="{0}" w:after="{0}"/><w:ind w:left="720" w:right="720"/>{jc}"#,
+                after.max(tw(s.size * 0.5))
+            )
+        },
         "",
         r#"<w:next w:val="FirstParagraph"/>"#,
     );
@@ -701,10 +857,17 @@ fn styles_xml(doc: &Doc, looks: &HeadingLooks) -> String {
         "Bibliography",
         "Bibliography",
         Some("Normal"),
-        &format!(
-            r#"<w:spacing w:after="{}"/><w:ind w:left="720" w:hanging="720"/>"#,
-            tw(s.size * 0.5)
-        ),
+        &match (submission, s.bib_spacing) {
+            (true, Some((leading, spacing))) => format!(
+                r#"<w:spacing w:after="{}" {}/><w:ind w:left="720" w:hanging="720"/>"#,
+                tw((spacing - leading).max(0.0)),
+                auto_line(line_multiple(leading, s.size))
+            ),
+            _ => format!(
+                r#"<w:spacing w:after="{}"/><w:ind w:left="720" w:hanging="720"/>"#,
+                tw(s.size * 0.5)
+            ),
+        },
         "",
         "",
     );
@@ -740,11 +903,22 @@ fn styles_xml(doc: &Doc, looks: &HeadingLooks) -> String {
         "FootnoteText",
         "footnote text",
         Some("Normal"),
-        &format!(
-            r#"<w:spacing w:after="{}" w:line="{}" w:lineRule="atLeast"/>"#,
-            tw(note_size * 0.3),
-            pitch(note_size, s.leading * 0.85)
-        ),
+        &if submission {
+            // Notes are single-spaced with a little space between them; in a paper
+            // whose paragraphs are indented, so is each note's first line.
+            format!(
+                r#"<w:spacing w:after="{}" {}/><w:ind w:firstLine="{}"/>"#,
+                tw(note_size * 0.65),
+                auto_line(1.0),
+                if s.indent > 0.0 { 720 } else { 0 }
+            )
+        } else {
+            format!(
+                r#"<w:spacing w:after="{}" w:line="{}" w:lineRule="atLeast"/>"#,
+                tw(note_size * 0.3),
+                pitch(note_size, s.leading * 0.85)
+            )
+        },
         &format!(
             r#"<w:sz w:val="{0}"/><w:szCs w:val="{0}"/>"#,
             half(note_size)
@@ -852,7 +1026,7 @@ fn numbering_xml(doc: &Doc) -> String {
     out
 }
 
-fn content_types(doc: &Doc) -> String {
+fn content_types(doc: &Doc, target: Target) -> String {
     let mut out = String::from(XML_DECL);
     out.push_str(r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>"#);
     let mut exts: Vec<&str> = doc.images.iter().map(|i| i.ext).collect();
@@ -895,6 +1069,13 @@ fn content_types(doc: &Doc) -> String {
         ),
     ] {
         let _ = write!(out, r#"<Override PartName="{part}" ContentType="{ty}"/>"#);
+    }
+    if let Some((name, _)) = page_number_part(doc, target) {
+        let kind = name.trim_end_matches("1.xml");
+        let _ = write!(
+            out,
+            r#"<Override PartName="/word/{name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
+        );
     }
     out.push_str("</Types>");
     out

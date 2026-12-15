@@ -16,9 +16,10 @@ use libadwaita as adw;
 
 // ── Export formats ────────────────────────────────────────────────────────────
 
-// The two Word targets share an extension, so each writes its own file name (see
-// `output_name`); ODT's old slot went to the Canva target, so a saved choice of 3 lands
-// on another Word export rather than on nothing.
+// The Word targets share an extension, so the two layout ones write their own file
+// names (see `output_name`); ODT's old slot went to the Canva target, so a saved choice
+// of 3 lands on another Word export rather than on nothing. New formats go at the end,
+// since a saved choice is an index; `DISPLAY_ORDER` puts them where they belong.
 const FORMATS: &[(&str, &str)] = &[
     ("PDF", "pdf"),
     ("HTML", "html"),
@@ -26,7 +27,11 @@ const FORMATS: &[(&str, &str)] = &[
     ("Word for Canva", "docx"),
     ("LaTeX", "tex"),
     ("EPUB", "epub"),
+    ("Word to hand in", "docx"),
 ];
+
+/// The order the format boxes are shown in: the hand-in Word file beside the PDF.
+const DISPLAY_ORDER: &[usize] = &[0, 6, 1, 2, 3, 4, 5];
 
 fn output_name(stem: &str, fmt_idx: usize) -> String {
     let (_, ext) = FORMATS[fmt_idx];
@@ -38,7 +43,7 @@ fn output_name(stem: &str, fmt_idx: usize) -> String {
 }
 
 fn needs_pandoc(fmt_idx: usize) -> bool {
-    fmt_idx >= 4
+    matches!(fmt_idx, 4 | 5)
 }
 
 // ── Message type for the worker thread ───────────────────────────────────────
@@ -83,6 +88,8 @@ pub struct ExportPrefs {
     pub open_in_pereplyot: bool,
     /// 0 = don't export, 1 = `.bib`, 2 = `.yaml`.
     pub cited_refs: u32,
+    /// Index into [`crate::compiler::PdfKind::ALL`].
+    pub pdf_kind: u32,
 }
 
 // ── Dialog ────────────────────────────────────────────────────────────────────
@@ -150,6 +157,12 @@ impl ExportDialog {
                         "A Word file for importing into Canva, which has no footnotes: notes \
                          and citations are numbered in the text and listed at the end",
                     ));
+                } else if i == 6 {
+                    cb.set_tooltip_text(Some(
+                        "A Word file to hand in or send to a professor: real footnotes, your \
+                         margins, line spacing and page numbers, and the title page kept off \
+                         the page count",
+                    ));
                 }
                 if needs_pandoc(i) && !pandoc_available {
                     cb.set_active(false);
@@ -164,12 +177,17 @@ impl ExportDialog {
             })
             .collect();
 
-        let fmt_box = GtkBox::new(Orientation::Horizontal, 8);
+        // Seven formats don't fit on one line of a narrow dialog, so they wrap.
+        let fmt_box = gtk4::FlowBox::new();
+        fmt_box.set_selection_mode(gtk4::SelectionMode::None);
+        fmt_box.set_homogeneous(false);
+        fmt_box.set_max_children_per_line(4);
+        fmt_box.set_column_spacing(8);
         fmt_box.set_halign(Align::Center);
         fmt_box.set_margin_top(4);
         fmt_box.set_margin_bottom(4);
-        for cb in &check_boxes {
-            fmt_box.append(cb);
+        for &i in DISPLAY_ORDER {
+            fmt_box.append(&check_boxes[i]);
         }
         prefs_group.add(&fmt_box);
         content.append(&prefs_group);
@@ -265,6 +283,32 @@ impl ExportDialog {
             }
         }
         options_group.add(&refs_row);
+
+        // What the PDF is for decides the standard it has to meet. Shown only
+        // while PDF is ticked, since it means nothing for the other formats.
+        let pdf_kind_labels: Vec<&str> = crate::compiler::PdfKind::ALL
+            .iter()
+            .map(|k| k.label())
+            .collect();
+        let pdf_kind_row = adw::ComboRow::builder()
+            .title("PDF for")
+            .subtitle(
+                "Archiving suits a thesis office or repository; accessible PDFs need a \
+                 document title",
+            )
+            .model(&gtk4::StringList::new(&pdf_kind_labels))
+            .selected(
+                prefs
+                    .pdf_kind
+                    .min(crate::compiler::PdfKind::ALL.len() as u32 - 1),
+            )
+            .build();
+        pdf_kind_row.set_visible(check_boxes[0].is_active());
+        {
+            let row = pdf_kind_row.clone();
+            check_boxes[0].connect_toggled(move |cb| row.set_visible(cb.is_active()));
+        }
+        options_group.add(&pdf_kind_row);
         content.append(&options_group);
 
         // Detected off the main thread — `flatpak info` through
@@ -434,6 +478,7 @@ impl ExportDialog {
                     open_after: open_row.is_active(),
                     open_in_pereplyot: viewer_row.selected() == 0,
                     cited_refs: refs_row.selected(),
+                    pdf_kind: pdf_kind_row.selected(),
                 };
 
                 // Clear log
@@ -452,6 +497,10 @@ impl ExportDialog {
                 let source_dir_owned = source_dir.clone();
                 let selected_owned = selected.clone();
                 let refs_source_owned = refs_source.clone();
+                let pdf_kind = crate::compiler::PdfKind::ALL
+                    .get(pdf_kind_row.selected() as usize)
+                    .copied()
+                    .unwrap_or_default();
                 let (cv_overrides_owned, cv_sys_inputs_owned) = crate::cv_mode::cv_mode_compile_extras(
                     &project_root_for_cv,
                     cv_elements_path.as_deref(),
@@ -479,11 +528,12 @@ impl ExportDialog {
                         let result = match fmt_idx {
                             0 => {
                                 // PDF via embedded compiler — runs in-process, no host tool needed.
-                                match crate::compiler::compile_to_pdf_bytes(
+                                match crate::compiler::compile_to_pdf_bytes_as(
                                     &input_owned,
                                     &cv_overrides_owned,
                                     &cv_sys_inputs_owned,
                                     bib_path_owned.as_deref(),
+                                    pdf_kind,
                                 ) {
                                     Ok(bytes) => std::fs::write(&out_path, &bytes)
                                         .map_err(|e| format!("Write error: {e}")),
@@ -506,11 +556,11 @@ impl ExportDialog {
                                     Err(e) => Err(e),
                                 }
                             }
-                            2 | 3 => {
-                                let target = if *fmt_idx == 2 {
-                                    crate::docx_export::Target::InDesign
-                                } else {
-                                    crate::docx_export::Target::Canva
+                            2 | 3 | 6 => {
+                                let target = match fmt_idx {
+                                    2 => crate::docx_export::Target::InDesign,
+                                    3 => crate::docx_export::Target::Canva,
+                                    _ => crate::docx_export::Target::Submission,
                                 };
                                 crate::docx_export::export(
                                     &input_owned,
@@ -877,6 +927,15 @@ mod tests {
         ));
         std::fs::write(&path, content).unwrap();
         path
+    }
+
+    #[test]
+    fn every_format_is_shown_once() {
+        let mut shown = DISPLAY_ORDER.to_vec();
+        shown.sort_unstable();
+        assert_eq!(shown, (0..FORMATS.len()).collect::<Vec<_>>());
+        assert_eq!(output_name("paper", 6), "paper.docx");
+        assert!(!needs_pandoc(6));
     }
 
     #[test]

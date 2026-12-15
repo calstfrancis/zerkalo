@@ -20,6 +20,9 @@ pub struct BibEntry {
     pub families: Vec<String>,
     /// Surnames of the editors, used when a work has no author of its own.
     pub editors: Vec<String>,
+    /// biblatex fields this entry has that its citations will leave out, in
+    /// plain words (see `bib_sanitize::ignored_fields`).
+    pub ignored: Vec<&'static str>,
 }
 
 /// Reads the entries of a bibliography source, or says why it couldn't. An
@@ -167,6 +170,7 @@ fn bib_entry_from_hayagriva(entry: &hayagriva::Entry) -> BibEntry {
         venue,
         families,
         editors,
+        ignored: Vec::new(),
     }
 }
 
@@ -372,6 +376,7 @@ fn entries_from_bibliography(bib: &Bibliography) -> Vec<BibEntry> {
                 venue,
                 families,
                 editors,
+                ignored: crate::bib_sanitize::ignored_fields(entry),
             }
         })
         .collect()

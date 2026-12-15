@@ -10,6 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Build a note.** In the Citations panel, **Build a note** gathers several sources into one footnote, each with its own words before it, and **Insert note** writes it, for example `#footnote[See @a[12]; cf. @b[30–31].]`, which prints "See Ann Alpha, *First Book* (Boston: P, 2001), 12; cf. …". In Chicago, Turabian and SBL documents the note mark goes after a full stop, comma or closing quote right after the cursor, as those manuals ask, and so does a citation clicked in the panel.
 - **SBL abbreviations.** SBL documents now print journals and series the SBL way: "*JBL* 138 (2019): 305" and "WBC 24", with no issue number when there is a volume and no "no." before a series number. About eighty journals and sixty series are known; a `shortjournal` or `shortseries` field in your library wins. Your library file isn't changed.
 - **Hebrew and Greek.** The Hebrew option adds `#he-block[…]` for a verse or more, set right to left on its own lines, and both helpers use a font made for pointed Hebrew (SBL Hebrew, Ezra SIL, Taamey Frank or Noto Serif Hebrew) when one is installed. Greek uses your body font when it has Greek (EB Garamond, Cardo and Libertinus do) and tags it as Ancient Greek. The Hebrew inserter gains holam, qamats qatan, meteg, rafe, maqaf and the commonest accents.
+- **Word to hand in.** Export has a new **Word to hand in** format for a paper you submit or send to a professor. It keeps your margins and line spacing (double stays double), real footnotes, single-spaced block quotations and notes, page breaks, and your page numbers, at the foot or in an MLA-style header with your surname. A title page stays off the page count, so the first page of text is page 1.
+- **PDFs for archiving and for screen readers.** Export has a **PDF for** choice: for reading and printing as before, for archiving (PDF/A-2b, which many thesis offices and repositories ask for), accessible (PDF/UA-1) or both. An accessible PDF needs a document title, and Zerkalo tells you how to add one if it's missing.
+- **New documents carry their title and author.** Documents made from the template dialog now set `#set document(title: …, author: …)`, so a PDF reader shows the paper's title instead of the file name and an accessible PDF can be made straight away.
+- **The Citations panel says what citations leave out.** An entry with an original date or publisher (a reprint of Barth or Calvin), an article kind, a related work, or an editor who revised or redacted rather than edited now says, under its title, which of these its citations won't print, so you can put what matters in a note.
 
 ### Changed
 
@@ -20,7 +24,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Freeze for submission keeps everything.** A library from Kartoteka or a YAML file now freezes to a YAML copy, so short titles, translators, series, "von" and "Jr." parts of names, and language all survive and short notes don't change after freezing. Exporting a YAML library as `.bib` also keeps organisations as authors, name particles, translators and short titles, and escapes `&` and `%`.
 - **Quick style changes keep your font.** Picking a style from the style button no longer switches the document to Times New Roman.
 - **The preview redraws faster.** Pages that haven't changed since the last draw are reused instead of being drawn again.
-
+- **Tablex is no longer offered for new documents.** It isn't maintained any more, and Typst's own `#table()` now merges cells, repeats headers across pages and styles lines. A document that already imports it keeps the import, and the switch for it still shows there.
 
 ### Fixed
 
@@ -31,6 +35,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Saved copies are written safely everywhere.** Template sidecars, bibliography files, library exports and files brought back from Recover now all go through the same write-then-rename step as documents, so a crash mid-write can't leave half a file. Bringing back a saved copy keeps its exact bytes.
 - **A library that can't be opened says so.** If the library database can't be opened and Zerkalo is working from a temporary stand-in, a message tells you that changes won't be kept. Upgrades to the library's layout that fail for a real reason are now logged instead of ignored.
 - **Quotation marks inside quoted titles.** A title such as *The "Servant" in Isaiah* inside an article title now prints with single inner quotes: “The ‘Servant’ in Isaiah.”
+- **Subtitles show in citations.** A `.bib` entry's `subtitle` and `titleaddon` were left out of every citation and bibliography entry. They're now printed after the title, as "Church Dogmatics: The Doctrine of the Word of God", for the book, collection, series and journal titles alike. Your library file isn't changed.
+- **Footnotes come in with imported documents.** Opening a Word or LibreOffice file used to drop its footnotes and endnotes (Word) or run them into the sentence (LibreOffice). They now come in as `#footnote[…]` where they were. A file whose citations came from Zotero, Mendeley or EndNote, in the text or in its notes, says that those came in as plain text.
 
 ## [0.73.1] "Mended Seam" — 2026-12-12 — A safer JSON reader
 

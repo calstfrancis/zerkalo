@@ -20,6 +20,10 @@ use std::path::{Path, PathBuf};
 pub enum Target {
     InDesign,
     Canva,
+    /// A file to hand in or send to a professor: real footnotes, the document's own
+    /// margins and line spacing as Word's Single/1.5/Double, its page numbers, and
+    /// its page breaks, with a title page kept off the page count.
+    Submission,
 }
 
 pub struct Exported {
@@ -48,6 +52,9 @@ pub fn export(
     let doc = convert::convert(&html::parse(&html));
     let bytes = package::write(&doc, &looks, target)?;
     let mut notes = doc.warnings;
+    if target == Target::Submission && doc.style.page_number == convert::PageNumber::None {
+        notes.push("The document shows no page numbers, so neither does the Word file".into());
+    }
     if target == Target::Canva && !doc.notes.is_empty() {
         notes.push(format!(
             "{} note(s) placed as endnotes at the end — Canva has no footnotes",
@@ -156,6 +163,147 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
+    /// A paper as Zerkalo's SBL template writes it: title page, then the body
+    /// numbered from 1, double-spaced, with single-spaced notes and bibliography.
+    const PAPER: &str = r#"#set page(paper: "us-letter", margin: (top: 1in, bottom: 1in, left: 1.5in, right: 1in), numbering: "1", number-align: bottom + center)
+#set text(size: 12pt)
+#set par(leading: 1.65em, spacing: 1.65em, first-line-indent: 0.5in)
+#show bibliography: set par(leading: 0.65em, spacing: 1.2em)
+#set footnote.entry(gap: 0.65em)
+#show footnote.entry: it => {
+  set par(first-line-indent: (amount: 0.5in, all: true), leading: 0.65em, spacing: 0.65em, justify: false)
+  it
+}
+#page(header: none, footer: none, numbering: none)[
+  #set align(center)
+  A STUDY OF THINGS
+]
+#counter(page).update(1)
+#pagebreak()
+
+= Introduction
+Text@a with a note.
+
+#quote(block: true)[A long quotation that runs on for a while.]
+
+More text.
+
+#pagebreak()
+
+#bibliography("refs.bib", style: "chicago-notes")
+"#;
+
+    #[test]
+    fn a_hand_in_file_keeps_the_papers_layout() {
+        let path = project("submission", PAPER);
+        let out = export(
+            &path,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+            Target::Submission,
+        )
+        .unwrap();
+        let body = part(&out.bytes, "word/document.xml");
+        let styles = part(&out.bytes, "word/styles.xml");
+        let footer = part(&out.bytes, "word/footer1.xml");
+        let rels = part(&out.bytes, "word/_rels/document.xml.rels");
+        let types = part(&out.bytes, "[Content_Types].xml");
+
+        // Two sections: the title page with no footer, then the paper from page 1.
+        assert_eq!(body.matches("<w:sectPr>").count(), 2, "{body}");
+        let first = &body[body.find("<w:sectPr>").unwrap()..];
+        let first = &first[..first.find("</w:sectPr>").unwrap()];
+        assert!(!first.contains("footerReference"), "{first}");
+        let last = &body[body.rfind("<w:sectPr>").unwrap()..];
+        assert!(last.contains(r#"<w:footerReference w:type="default" r:id="rIdPageNumber"/>"#));
+        assert!(last.contains(r#"<w:pgNumType w:start="1"/>"#));
+        assert!(
+            last.contains(r#"w:top="1440" w:right="1440" w:bottom="1440" w:left="2160""#),
+            "{last}"
+        );
+        assert!(
+            last.contains(r#"<w:pgSz w:w="12240" w:h="15840"/>"#),
+            "{last}"
+        );
+        // The page break before the bibliography becomes a break on its heading.
+        assert_eq!(body.matches("<w:pageBreakBefore/>").count(), 1, "{body}");
+        assert!(body.contains("<w:footnoteReference"));
+
+        assert!(footer.contains(r#"<w:jc w:val="center"/>"#) && footer.contains(" PAGE "));
+        assert!(
+            rels.contains(r#"relationships/footer" Target="footer1.xml""#),
+            "{rels}"
+        );
+        assert!(types.contains("/word/footer1.xml"));
+
+        // Double-spaced body; single-spaced notes, block quotes and bibliography.
+        let defaults = &styles[..styles.find("</w:docDefaults>").unwrap()];
+        assert!(
+            defaults.contains(r#"w:line="480" w:lineRule="auto""#),
+            "{defaults}"
+        );
+        for id in ["FootnoteText", "BlockQuote", "Bibliography"] {
+            let st = &styles[styles.find(&format!(r#"w:styleId="{id}""#)).unwrap()..];
+            let st = &st[..st.find("</w:style>").unwrap()];
+            assert!(
+                st.contains(r#"w:line="240" w:lineRule="auto""#),
+                "{id}: {st}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn an_mla_header_carries_the_surname_and_page_number() {
+        let doc = "#set page(numbering: none, header: align(right)[Smith #context counter(page).display(\"1\")])\n\
+                   #set par(leading: 1.65em, spacing: 1.65em)\n\
+                   Body.\n";
+        let path = project("mla", doc);
+        let out = export(
+            &path,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+            Target::Submission,
+        )
+        .unwrap();
+        let header = part(&out.bytes, "word/header1.xml");
+        assert!(header.contains(r#"<w:jc w:val="right"/>"#), "{header}");
+        assert!(header.contains(">Smith </w:t>") && header.contains(" PAGE "));
+        let body = part(&out.bytes, "word/document.xml");
+        assert!(body.contains("headerReference"));
+        assert!(!body.contains("pgNumType"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn the_layout_targets_ignore_page_breaks_and_keep_plain_margins() {
+        let path = project("plain", PAPER);
+        let out = export(
+            &path,
+            &HashMap::new(),
+            &HashMap::new(),
+            None,
+            Target::InDesign,
+        )
+        .unwrap();
+        let body = part(&out.bytes, "word/document.xml");
+        assert_eq!(body.matches("<w:sectPr>").count(), 1);
+        assert!(!body.contains("pageBreakBefore") && !body.contains("footerReference"));
+        assert!(body.contains(r#"w:left="1440""#));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn line_spacing_snaps_to_what_a_submission_rule_names() {
+        use super::package::line_multiple;
+        assert_eq!(line_multiple(0.65 * 12.0, 12.0), 1.0);
+        assert_eq!(line_multiple(1.07 * 12.0, 12.0), 1.5);
+        assert_eq!(line_multiple(1.65 * 12.0, 12.0), 2.0);
+        assert_eq!(line_multiple(0.4 * 12.0, 12.0), 1.0);
+    }
+
     /// Writes `ZKDOCX_DOC` (a .typ path) out as `ZKDOCX_OUT`, for opening by hand
     /// (`cargo test -- --ignored`).
     #[test]
@@ -164,6 +312,8 @@ mod tests {
         let src = PathBuf::from(std::env::var("ZKDOCX_DOC").unwrap());
         let target = if std::env::var("ZKDOCX_CANVA").is_ok() {
             Target::Canva
+        } else if std::env::var("ZKDOCX_SUBMISSION").is_ok() {
+            Target::Submission
         } else {
             Target::InDesign
         };

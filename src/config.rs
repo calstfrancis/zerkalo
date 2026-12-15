@@ -216,6 +216,9 @@ pub struct Config {
     /// Export dialog's "Cited references" choice: 0 = none, 1 = .bib, 2 = .yaml.
     #[serde(default)]
     pub export_cited_refs: u32,
+    /// Export dialog's "PDF kind": an index into `compiler::PdfKind::ALL`.
+    #[serde(default)]
+    pub export_pdf_kind: u32,
     #[serde(default)]
     pub recent_searches: Vec<String>,
     #[serde(default)]
@@ -571,6 +574,7 @@ impl Default for Config {
             export_open_after: true,
             export_open_in_pereplyot: true,
             export_cited_refs: 0,
+            export_pdf_kind: 0,
             recent_searches: Vec::new(),
             active_profile: CompileProfile::default(),
             auto_save_idle_ms: default_auto_save_idle_ms(),

@@ -71,7 +71,10 @@ const IMPORT_PACKAGE_TOOLTIPS: &[(&str, &str)] = &[
         "gentle-clues",
         "Admonition blocks: note, tip, warning, important",
     ),
-    ("tablex", "Advanced tables with merged cells and styling"),
+    (
+        "tablex",
+        "Advanced tables (unmaintained; Typst's own #table() now does this)",
+    ),
     ("drafting", "Margin notes and annotation tools"),
 ];
 

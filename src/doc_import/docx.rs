@@ -32,8 +32,55 @@ fn is_quote_style(style: &str) -> bool {
     lower == "quote" || lower == "intensequote" || lower == "blockquote"
 }
 
+/// A document's footnotes and endnotes by id, each as its paragraphs.
+#[derive(Default)]
+struct Notes {
+    footnotes: HashMap<String, Vec<Vec<Inline>>>,
+    endnotes: HashMap<String, Vec<Vec<Inline>>>,
+}
+
+const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+/// Reads `word/footnotes.xml` or `word/endnotes.xml` (`kind` is `footnote` or
+/// `endnote`) into id → paragraphs. The separator entries Word keeps there have
+/// no text and drop out.
+fn read_notes(
+    zip: &mut zip::ZipArchive<std::fs::File>,
+    part: &str,
+    kind: &str,
+    rels: &HashMap<String, String>,
+) -> HashMap<String, Vec<Vec<Inline>>> {
+    let mut map = HashMap::new();
+    let Some(text) = read_entry(zip, part).and_then(|b| String::from_utf8(b).ok()) else {
+        return map;
+    };
+    let Ok(doc) = roxmltree::Document::parse(&text) else {
+        return map;
+    };
+    let none = Notes::default();
+    for note in doc.descendants().filter(|n| n.tag_name().name() == kind) {
+        let Some(id) = note.attribute((W, "id")) else {
+            continue;
+        };
+        let paras: Vec<Vec<Inline>> = note
+            .children()
+            .filter(|c| c.tag_name().name() == "p")
+            .map(|p| paragraph_inlines(p, rels, &none))
+            .filter(|p| !p.is_empty())
+            .collect();
+        if !paras.is_empty() {
+            map.insert(id.to_string(), paras);
+        }
+    }
+    map
+}
+
 /// Collects the inline runs of one `<w:p>`.
-fn paragraph_inlines(p: roxmltree::Node, rels: &HashMap<String, String>) -> Vec<Inline> {
+fn paragraph_inlines(
+    p: roxmltree::Node,
+    rels: &HashMap<String, String>,
+    notes: &Notes,
+) -> Vec<Inline> {
     let mut out: Vec<Inline> = Vec::new();
 
     for node in p.descendants() {
@@ -43,7 +90,7 @@ fn paragraph_inlines(p: roxmltree::Node, rels: &HashMap<String, String>) -> Vec<
                 Some("hyperlink") | Some("ins") | Some("del")
             ) =>
             {
-                push_run(node, &mut out);
+                push_run(node, notes, &mut out);
             }
             // <w:ins>/<w:del> wrap the runs of an inserted or deleted span.
             // Only their direct <w:r> children are gathered here — the same
@@ -58,7 +105,7 @@ fn paragraph_inlines(p: roxmltree::Node, rels: &HashMap<String, String>) -> Vec<
                 };
                 let mut body = Vec::new();
                 for r in node.children().filter(|c| c.tag_name().name() == "r") {
-                    push_run(r, &mut body);
+                    push_run(r, notes, &mut body);
                 }
                 if !body.is_empty() {
                     out.push(Inline::Tracked { kind, body });
@@ -74,7 +121,7 @@ fn paragraph_inlines(p: roxmltree::Node, rels: &HashMap<String, String>) -> Vec<
                     .cloned();
                 let mut body = Vec::new();
                 for r in node.descendants().filter(|n| n.tag_name().name() == "r") {
-                    push_run(r, &mut body);
+                    push_run(r, notes, &mut body);
                 }
                 if body.is_empty() {
                     continue;
@@ -91,8 +138,20 @@ fn paragraph_inlines(p: roxmltree::Node, rels: &HashMap<String, String>) -> Vec<
     out
 }
 
-/// Turns one `<w:r>` into inlines, honouring bold/italic on its run properties.
-fn push_run(r: roxmltree::Node, out: &mut Vec<Inline>) {
+/// Turns one `<w:r>` into inlines, honouring bold/italic on its run properties. A
+/// footnote or endnote reference becomes the note itself, at that point.
+fn push_run(r: roxmltree::Node, notes: &Notes, out: &mut Vec<Inline>) {
+    for child in r.children() {
+        let table = match child.tag_name().name() {
+            "footnoteReference" => &notes.footnotes,
+            "endnoteReference" => &notes.endnotes,
+            _ => continue,
+        };
+        if let Some(paras) = child.attribute((W, "id")).and_then(|id| table.get(id)) {
+            out.push(Inline::Footnote(paras.clone()));
+        }
+        return;
+    }
     let props = r.children().find(|c| c.tag_name().name() == "rPr");
     let has = |name: &str| {
         props
@@ -167,6 +226,10 @@ pub fn read(path: &Path) -> Result<Imported, String> {
     })?;
 
     let rels = read_relationships(&mut zip);
+    let notes_in = Notes {
+        footnotes: read_notes(&mut zip, "word/footnotes.xml", "footnote", &rels),
+        endnotes: read_notes(&mut zip, "word/endnotes.xml", "endnote", &rels),
+    };
 
     let bytes = read_entry(&mut zip, "word/document.xml").ok_or_else(|| {
         "This .docx has no document body (word/document.xml is missing).".to_string()
@@ -205,7 +268,7 @@ pub fn read(path: &Path) -> Result<Imported, String> {
                     .map(|p| p.children().any(|c| c.tag_name().name() == "numPr"))
                     .unwrap_or(false);
 
-                let inlines = paragraph_inlines(node, &rels);
+                let inlines = paragraph_inlines(node, &rels, &notes_in);
 
                 // An image anchored in this paragraph.
                 let image_rel = node
@@ -269,7 +332,7 @@ pub fn read(path: &Path) -> Result<Imported, String> {
                     for tc in tr.children().filter(|c| c.tag_name().name() == "tc") {
                         let mut cell: Vec<Inline> = Vec::new();
                         for p in tc.children().filter(|c| c.tag_name().name() == "p") {
-                            cell.extend(paragraph_inlines(p, &rels));
+                            cell.extend(paragraph_inlines(p, &rels, &notes_in));
                         }
                         cells.push(cell);
                     }
@@ -288,15 +351,21 @@ pub fn read(path: &Path) -> Result<Imported, String> {
         blocks.push(Block::List { ordered, items });
     }
 
-    // Citation-manager fields are stored as proprietary XML that isn't text, so
-    // they convert to nothing at all — worth saying rather than leaving the
-    // reader to notice their citations are missing.
-    let lower = text.to_lowercase();
-    if lower.contains("zotero") || lower.contains("mendeley") || lower.contains("endnote") {
+    // Citation-manager fields keep their formatted text, which comes in, but the
+    // link to the reference is in field codes that aren't text. Worth saying, so
+    // nobody expects them to follow a change of style. In a notes style the fields
+    // sit in the footnotes, so those are checked too.
+    let mut lower = text.to_lowercase();
+    for part in ["word/footnotes.xml", "word/endnotes.xml"] {
+        if let Some(t) = read_entry(&mut zip, part).and_then(|b| String::from_utf8(b).ok()) {
+            lower.push_str(&t.to_lowercase());
+        }
+    }
+    if lower.contains("zotero") || lower.contains("mendeley") || lower.contains("addin en.cite") {
         notes.push(
-            "This document's citations come from a reference manager and can't be read \
-             directly. In Word, use the citation manager's \"Unlink Citations\" first, \
-             then import again."
+            "This document's citations come from a reference manager. Their text came in \
+             as it reads, but not as citations Zerkalo can update: replace them from the \
+             Citations panel when you want them to follow your style."
                 .into(),
         );
     }
@@ -336,6 +405,10 @@ mod tests {
 
     /// Builds a minimal but structurally real .docx in memory.
     fn make_docx(document_xml: &str) -> std::path::PathBuf {
+        make_docx_with(document_xml, &[])
+    }
+
+    fn make_docx_with(document_xml: &str, parts: &[(&str, &str)]) -> std::path::PathBuf {
         use std::io::Write;
         let dir = std::env::temp_dir().join(format!(
             "zerkalo_docx_test_{}_{}",
@@ -352,6 +425,10 @@ mod tests {
         let opts: zip::write::FileOptions<()> = zip::write::FileOptions::default();
         zip.start_file("word/document.xml", opts).unwrap();
         zip.write_all(document_xml.as_bytes()).unwrap();
+        for (name, xml) in parts {
+            zip.start_file(*name, opts).unwrap();
+            zip.write_all(xml.as_bytes()).unwrap();
+        }
         zip.finish().unwrap();
         path
     }
@@ -545,6 +622,38 @@ mod tests {
         ));
         let doc = read(&path).expect("should read");
         crate::doc_import::tests::assert_compiles(&crate::doc_import::to_typst(&doc));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn footnotes_and_endnotes_come_in_where_they_were() {
+        let footnotes = r#"<?xml version="1.0"?>
+<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> See </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>The Book</w:t></w:r><w:r><w:t>, 12.</w:t></w:r></w:p>
+<w:p><w:r><w:t>A second paragraph.</w:t></w:r></w:p></w:footnote>
+</w:footnotes>"#;
+        let endnotes = r#"<?xml version="1.0"?>
+<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:endnote w:id="2"><w:p><w:r><w:endnoteRef/></w:r><w:r><w:t>An endnote.</w:t></w:r></w:p></w:endnote>
+</w:endnotes>"#;
+        let path = make_docx_with(
+            &wrap(
+                r#"<w:p><w:r><w:t>Claim.</w:t></w:r><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="1"/></w:r><w:r><w:t xml:space="preserve"> More</w:t></w:r><w:r><w:endnoteReference w:id="2"/></w:r><w:r><w:t>.</w:t></w:r></w:p>"#,
+            ),
+            &[
+                ("word/footnotes.xml", footnotes),
+                ("word/endnotes.xml", endnotes),
+            ],
+        );
+        let doc = read(&path).expect("should read");
+        let out = crate::doc_import::to_typst(&doc);
+        assert!(
+            out.contains("Claim.#footnote[See _The Book_, 12.\n\nA second paragraph.] More#footnote[An endnote.]."),
+            "{out}"
+        );
+        assert!(doc.notes.is_empty(), "{:?}", doc.notes);
+        crate::doc_import::tests::assert_compiles(&out);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

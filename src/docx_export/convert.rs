@@ -69,6 +69,10 @@ pub struct Cell {
 pub enum Block {
     Para(Para),
     Table(Vec<Vec<Cell>>),
+    /// A `#pagebreak()` in the document.
+    PageBreak,
+    /// A `counter(page).update(..)`: page numbers start again at the next page.
+    RestartNumbering,
 }
 
 #[derive(Debug, Clone)]
@@ -105,6 +109,27 @@ pub struct BodyStyle {
     pub lang: String,
     pub page_width: f64,
     pub page_height: f64,
+    /// Top, right, bottom, left, in points.
+    pub margins: [f64; 4],
+    pub page_number: PageNumber,
+    /// The bibliography's own `leading` and `spacing`, when it has one.
+    pub bib_spacing: Option<(f64, f64)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Center,
+    Right,
+}
+
+/// Where the document shows its page number.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PageNumber {
+    None,
+    Footer(Side),
+    /// At the top on its own, or after the header's words ("Smith 4").
+    Header(Side, String),
 }
 
 impl Default for BodyStyle {
@@ -119,6 +144,9 @@ impl Default for BodyStyle {
             lang: "en".into(),
             page_width: 595.28,
             page_height: 841.89,
+            margins: [70.87; 4],
+            page_number: PageNumber::None,
+            bib_spacing: None,
         }
     }
 }
@@ -145,9 +173,23 @@ pub fn convert(root: &Element) -> Doc {
         dropped_images: 0,
     };
     let mut probe = None;
-    find_meta(root, &mut probe);
+    find_meta(root, "zk-style", &mut probe);
     if let Some(p) = probe {
         cx.doc.style = parse_probe(&p);
+    }
+    let mut bib = None;
+    find_meta(root, "zk-bib", &mut bib);
+    if let Some(b) = bib {
+        let mut leading = None;
+        let mut spacing = None;
+        for (k, v) in b.split(';').filter_map(|kv| kv.split_once('=')) {
+            match k {
+                "leading" => leading = v.parse().ok(),
+                "spacing" => spacing = v.parse().ok(),
+                _ => {}
+            }
+        }
+        cx.doc.style.bib_spacing = leading.zip(spacing);
     }
     cx.doc.title = find(root, &|e| e.tag == "title")
         .map(|t| t.text().trim().to_string())
@@ -195,13 +237,13 @@ fn find<'a>(e: &'a Element, pred: &dyn Fn(&Element) -> bool) -> Option<&'a Eleme
     })
 }
 
-fn find_meta(e: &Element, out: &mut Option<String>) {
-    if e.tag == "meta" && e.attr("name") == Some("zk-style") {
+fn find_meta(e: &Element, name: &str, out: &mut Option<String>) {
+    if e.tag == "meta" && e.attr("name") == Some(name) {
         *out = e.attr("content").map(str::to_string);
     }
     for c in &e.children {
         if let Node::Element(child) = c {
-            find_meta(child, out);
+            find_meta(child, name, out);
         }
     }
 }
@@ -227,10 +269,38 @@ fn parse_probe(probe: &str) -> BodyStyle {
             "lang" if !v.is_empty() => s.lang = v.to_string(),
             "pw" => s.page_width = num.unwrap_or(s.page_width),
             "ph" => s.page_height = num.unwrap_or(s.page_height),
+            "margins" => {
+                let m: Vec<f64> = v.split(',').filter_map(|n| n.parse().ok()).collect();
+                if let [t, r, b, l] = m[..] {
+                    s.margins = [t, r, b, l];
+                }
+            }
+            "pnum" if !v.is_empty() => {
+                let side = side_of(v);
+                s.page_number = if v.contains("top") {
+                    PageNumber::Header(side, String::new())
+                } else {
+                    PageNumber::Footer(side)
+                };
+            }
+            "phead" if !v.is_empty() && s.page_number == PageNumber::None => {
+                let (side, words) = v.split_once('|').unwrap_or(("right", ""));
+                s.page_number = PageNumber::Header(side_of(side), words.trim().to_string());
+            }
             _ => {}
         }
     }
     s
+}
+
+fn side_of(v: &str) -> Side {
+    if v.contains("right") || v.contains("end") {
+        Side::Right
+    } else if v.contains("left") || v.contains("start") {
+        Side::Left
+    } else {
+        Side::Center
+    }
 }
 
 const BLOCK_TAGS: &[&str] = &[
@@ -351,7 +421,7 @@ impl Cx {
                 self.inline(&e.children, Fmt::default(), &mut runs);
                 self.push_para(PStyle::Title, runs, None, out);
             }
-            h if h.len() == 2 && h.starts_with('h') => {
+            h if h.len() == 2 && h.starts_with('h') && h.as_bytes()[1].is_ascii_digit() => {
                 let level = h[1..].parse::<u8>().unwrap_or(2).saturating_sub(1).max(1);
                 let mut runs = Vec::new();
                 self.inline(&e.children, Fmt::default(), &mut runs);
@@ -436,6 +506,11 @@ impl Cx {
                 }
                 self.prev_was_para = false;
             }
+            "hr" if e.attr("class") == Some("zk-pagebreak") => {
+                out.push(Block::PageBreak);
+                self.prev_was_para = false;
+            }
+            "hr" if e.attr("class") == Some("zk-restart") => out.push(Block::RestartNumbering),
             "hr" => {}
             // A bibliography kept only so citations resolve (see `compiler::HiddenBib`).
             "div" if e.attr("hidden").is_some() => {}
@@ -532,7 +607,7 @@ impl Cx {
                     .into_iter()
                     .filter_map(|b| match b {
                         Block::Para(p) => Some(p),
-                        Block::Table(_) => None,
+                        _ => None,
                     })
                     .collect();
                 row.push(Cell {
@@ -669,7 +744,7 @@ impl Cx {
                     p.style = PStyle::NoteText;
                     Some(p)
                 }
-                Block::Table(_) => None,
+                _ => None,
             })
             .collect();
         if paras.is_empty() {
@@ -844,7 +919,7 @@ mod tests {
             .iter()
             .filter_map(|b| match b {
                 Block::Para(p) => Some(p),
-                Block::Table(_) => None,
+                _ => None,
             })
             .collect()
     }

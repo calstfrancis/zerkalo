@@ -131,7 +131,7 @@ pub fn export_cited(
     let library = if is_yaml {
         hayagriva::io::from_yaml_str(&raw).map_err(|e| format!("Couldn't parse YAML: {e}"))?
     } else {
-        let text = crate::bib_sanitize::sanitize_bib(&raw).unwrap_or(raw);
+        let text = crate::bib_sanitize::prepare_for_typst(&raw).unwrap_or(raw);
         hayagriva::io::from_biblatex_str(&text)
             .map_err(|_| "Couldn't parse the .bib file".to_string())?
     };

@@ -390,6 +390,7 @@ pub(super) fn wire_app_menus(ctx: &MenuCtx, menus: &Menus) {
                 open_after: c.export_open_after,
                 open_in_pereplyot: c.export_open_in_pereplyot,
                 cited_refs: c.export_cited_refs,
+                pdf_kind: c.export_pdf_kind,
             }
         };
         let cfg_for_save = current_config_for_export.clone();
@@ -408,6 +409,7 @@ pub(super) fn wire_app_menus(ctx: &MenuCtx, menus: &Menus) {
                 cfg.export_open_after = p.open_after;
                 cfg.export_open_in_pereplyot = p.open_in_pereplyot;
                 cfg.export_cited_refs = p.cited_refs;
+                cfg.export_pdf_kind = p.pdf_kind;
                 let _ = cfg.save();
             },
         )

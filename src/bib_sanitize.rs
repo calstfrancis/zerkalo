@@ -7,7 +7,7 @@
 //! panel (via the same `biblatex` crate, used more leniently here) reads the
 //! same file without complaint.
 
-use biblatex::{Bibliography, Chunks, PermissiveType};
+use biblatex::{Bibliography, Chunks, ChunksExt, PermissiveType};
 
 /// Rewrites `content` so any entry whose date/year field `biblatex` can't
 /// interpret as a proper date has *that one field* replaced with a plain
@@ -50,6 +50,157 @@ pub fn sanitize_bib(content: &str) -> Option<String> {
     let mut out = String::with_capacity(content.len());
     let mut pos = 0;
     for (span, replacement) in fixes {
+        out.push_str(&content[pos..span.start]);
+        out.push_str(&replacement);
+        pos = span.end;
+    }
+    out.push_str(&content[pos..]);
+    Some(out)
+}
+
+/// Title fields hayagriva reads, each with the subtitle and title addendum
+/// that biblatex prints after it but hayagriva 0.10 ignores
+/// ("Ignoring subtitle and titleaddon for now", `interop.rs`).
+const TITLE_PARTS: &[(&str, &str, &str)] = &[
+    ("title", "subtitle", "titleaddon"),
+    ("booktitle", "booksubtitle", "booktitleaddon"),
+    ("maintitle", "mainsubtitle", "maintitleaddon"),
+    ("journaltitle", "journalsubtitle", "journaltitleaddon"),
+];
+
+/// Folds each subtitle and title addendum into its title the way biblatex
+/// prints them ("Title: Subtitle. Addendum"), so a citation built by Typst
+/// doesn't silently lose them. Only the title fields change; the subtitle
+/// fields stay where they are. `None` when nothing needed folding or the file
+/// doesn't parse.
+pub fn fold_subtitles(content: &str) -> Option<String> {
+    let bib = Bibliography::parse(content).ok()?;
+    let mut fixes: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for entry in bib.iter() {
+        for (title, sub, addon) in TITLE_PARTS {
+            let Some(title_span) = entry
+                .fields
+                .get(*title)
+                .and_then(|c| balanced_span(content, c))
+            else {
+                continue;
+            };
+            let part = |field: &str| {
+                entry
+                    .fields
+                    .get(field)
+                    .and_then(|c| balanced_span(content, c))
+                    .map(|r| content[r].trim().to_string())
+                    .filter(|t| !t.is_empty())
+            };
+            let (sub, addon) = (part(sub), part(addon));
+            if sub.is_none() && addon.is_none() {
+                continue;
+            }
+            let mut folded = content[title_span.clone()].trim_end().to_string();
+            if let Some(sub) = sub {
+                folded.push_str(if ends_in_stop(&folded) { " " } else { ": " });
+                folded.push_str(&sub);
+            }
+            if let Some(addon) = addon {
+                folded.push_str(if ends_in_stop(&folded) { " " } else { ". " });
+                folded.push_str(&addon);
+            }
+            fixes.push((title_span, folded));
+        }
+    }
+    apply(content, fixes)
+}
+
+/// Everything Typst should read in place of a `.bib` file: malformed dates
+/// made readable ([`sanitize_bib`]) and subtitles folded into their titles
+/// ([`fold_subtitles`]). `None` when the file is right as it is.
+pub fn prepare_for_typst(content: &str) -> Option<String> {
+    match sanitize_bib(content) {
+        Some(fixed) => Some(fold_subtitles(&fixed).unwrap_or(fixed)),
+        None => fold_subtitles(content),
+    }
+}
+
+/// biblatex fields that Typst's citations leave out, for an entry, in the
+/// words the Citations panel shows them in. Each one is something a reader
+/// of the citation would otherwise never know was there: the original date
+/// of a reprint (Barth, Calvin), a newspaper or magazine article's kind, or
+/// an editor who revised or redacted rather than edited.
+pub fn ignored_fields(entry: &biblatex::Entry) -> Vec<&'static str> {
+    const FIELDS: &[(&str, &str)] = &[
+        ("origdate", "original date"),
+        ("origyear", "original date"),
+        ("origpublisher", "original publisher"),
+        ("origlocation", "original place"),
+        ("origtitle", "original title"),
+        ("origlanguage", "original language"),
+        ("entrysubtype", "kind of article"),
+        ("related", "related work"),
+    ];
+    let mut out: Vec<&'static str> = Vec::new();
+    for (field, words) in FIELDS {
+        if entry.fields.contains_key(*field) && !out.contains(words) {
+            out.push(words);
+        }
+    }
+    for field in ["editortype", "editoratype", "editorbtype", "editorctype"] {
+        let role = entry
+            .fields
+            .get(field)
+            .map(|c| c.format_verbatim().trim().to_ascii_lowercase());
+        // hayagriva prints these three as a plain editor.
+        if matches!(
+            role.as_deref(),
+            Some("redactor" | "reviser" | "continuator")
+        ) && !out.contains(&"editor's role")
+        {
+            out.push("editor's role");
+        }
+    }
+    out
+}
+
+fn ends_in_stop(text: &str) -> bool {
+    text.trim_end_matches('}').ends_with(['?', '!', '.', ':'])
+}
+
+/// [`chunks_span`], widened over any closing braces it left outside, so the
+/// text it covers can be moved elsewhere without unbalancing the file. The
+/// biblatex crate's span for a final braced chunk stops before its `}`.
+fn balanced_span(content: &str, chunks: &Chunks) -> Option<std::ops::Range<usize>> {
+    let span = chunks_span(chunks)?;
+    let mut depth = 0i32;
+    let mut escaped = false;
+    for ch in content[span.clone()].chars() {
+        match ch {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    let mut end = span.end;
+    let bytes = content.as_bytes();
+    while depth > 0 && end < bytes.len() && bytes[end] == b'}' {
+        end += 1;
+        depth -= 1;
+    }
+    (depth == 0).then_some(span.start..end)
+}
+
+fn apply(content: &str, mut fixes: Vec<(std::ops::Range<usize>, String)>) -> Option<String> {
+    if fixes.is_empty() {
+        return None;
+    }
+    fixes.sort_by_key(|(span, _)| span.start);
+    let mut out = String::with_capacity(content.len() + 64);
+    let mut pos = 0;
+    for (span, replacement) in fixes {
+        if span.start < pos {
+            continue;
+        }
         out.push_str(&content[pos..span.start]);
         out.push_str(&replacement);
         pos = span.end;
@@ -152,5 +303,76 @@ mod tests {
         let content = "@article{key,\n  title = {T},\n  year = {Winter 2019-Spring 2020},\n}\n";
         let fixed = sanitize_bib(content).unwrap();
         assert!(fixed.contains("year = {2019}"), "got: {fixed}");
+    }
+
+    #[test]
+    fn a_subtitle_and_addendum_join_the_title_as_biblatex_prints_them() {
+        let content = "@book{barth,\n  title = {Church Dogmatics},\n  subtitle = {The Doctrine of the Word of God},\n  titleaddon = {Volume I.1},\n}\n";
+        let out = fold_subtitles(content).expect("folded");
+        assert!(
+            out.contains("title = {Church Dogmatics: The Doctrine of the Word of God. Volume I.1}"),
+            "{out}"
+        );
+        assert!(out.contains("subtitle = {The Doctrine of the Word of God}"));
+        let typst = hayagriva::io::from_biblatex_str(&out).unwrap();
+        let title = typst
+            .get("barth")
+            .unwrap()
+            .title()
+            .unwrap()
+            .value
+            .to_string();
+        assert_eq!(
+            title,
+            "Church Dogmatics: The Doctrine of the Word of God. Volume I.1"
+        );
+    }
+
+    #[test]
+    fn a_title_ending_in_a_question_takes_no_colon() {
+        let content = "@article{q,\n  title = {Who Is Jesus?},\n  subtitle = {A Reply},\n}\n";
+        assert!(fold_subtitles(content)
+            .unwrap()
+            .contains("{Who Is Jesus? A Reply}"));
+    }
+
+    #[test]
+    fn a_braced_title_stays_balanced_when_its_subtitle_joins_it() {
+        let content = "@book{m,\n  title = {The {Matrix}},\n  subtitle = {A Study},\n  booktitle = {{Proceedings}},\n  booksubtitle = {Part Two},\n}\n";
+        let out = fold_subtitles(content).unwrap();
+        assert!(out.contains("title = {The {Matrix}: A Study}"), "{out}");
+        assert!(
+            out.contains("booktitle = {{Proceedings}: Part Two}"),
+            "{out}"
+        );
+        assert!(Bibliography::parse(&out).is_ok(), "still parses: {out}");
+    }
+
+    #[test]
+    fn an_entry_with_no_subtitle_is_left_alone() {
+        let content = "@book{a,\n  title = {Plain},\n  year = {2020},\n}\n";
+        assert!(fold_subtitles(content).is_none());
+        assert!(prepare_for_typst(content).is_none());
+    }
+
+    #[test]
+    fn a_bad_date_and_a_subtitle_are_both_mended() {
+        let content = "@book{a,\n  title = {T},\n  subtitle = {S},\n  year = {Spring 2001},\n}\n";
+        let out = prepare_for_typst(content).unwrap();
+        assert!(
+            out.contains("title = {T: S}") && out.contains("year = {2001}"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn fields_citations_leave_out_are_named() {
+        let content = "@book{calvin,\n  title = {Institutes},\n  origdate = {1559},\n  origpublisher = {Robert Estienne},\n  editortype = {reviser},\n}\n\n@article{plain,\n  title = {T},\n  editortype = {editor},\n}\n";
+        let bib = Bibliography::parse(content).unwrap();
+        assert_eq!(
+            ignored_fields(bib.get("calvin").unwrap()),
+            vec!["original date", "original publisher", "editor's role"]
+        );
+        assert!(ignored_fields(bib.get("plain").unwrap()).is_empty());
     }
 }

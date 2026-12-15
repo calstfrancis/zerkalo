@@ -902,6 +902,11 @@ pub(crate) fn generate_cv_sidebar_body(mut out: String) -> String {
 /// then had no way to recover its own title/author the next time the dialog
 /// opened (`parse_meta` had nothing to find), and turning the header on
 /// later rendered it with blank/"Untitled" text instead of the real values.
+/// Gives the PDF its title and author, which readers show in place of the file
+/// name and which an accessible (PDF/UA) export requires.
+pub(crate) const DOCUMENT_METADATA: &str =
+    "#set document(title: doc-title, author: if doc-author == \"\" { () } else { doc-author })";
+
 pub(crate) fn generate_header_only(s: &TemplateSettings) -> String {
     let mut out = String::new();
     let has_metadata = !s.title.is_empty()
@@ -929,6 +934,7 @@ pub(crate) fn generate_header_only(s: &TemplateSettings) -> String {
     let _ = writeln!(out, "#let doc-professor = \"{}\"", field_str(&s.professor));
     let date_val = default_doc_date(s);
     let _ = writeln!(out, "#let doc-date = \"{}\"", field_str(&date_val));
+    let _ = writeln!(out, "{DOCUMENT_METADATA}");
     if let Some(hdr) = style_header_block(s) {
         let _ = writeln!(out, "{hdr}");
     }
@@ -961,6 +967,7 @@ pub(crate) fn generate_title_page(style_key: &str, s: &TemplateSettings) -> Stri
     let _ = writeln!(out, "#let doc-professor = \"{}\"", field_str(&s.professor));
     let date_val = default_doc_date(s);
     let _ = writeln!(out, "#let doc-date = \"{}\"", field_str(&date_val));
+    let _ = writeln!(out, "{DOCUMENT_METADATA}");
     if let Some(hdr) = style_header_block(s) {
         let _ = writeln!(out, "{hdr}");
     }
@@ -1137,6 +1144,7 @@ pub(crate) fn generate_letter_header(s: &TemplateSettings) -> String {
     let _ = writeln!(out, "#let doc-professor = \"{}\"", field_str(&s.professor));
     let date_val = default_doc_date(s);
     let _ = writeln!(out, "#let doc-date = \"{}\"", field_str(&date_val));
+    let _ = writeln!(out, "{DOCUMENT_METADATA}");
     if let Some(hdr) = header_block(s.header_style) {
         let _ = writeln!(out, "{hdr}");
     }

@@ -130,6 +130,20 @@ fn collect(
                 }
             }
             "line-break" => out.push(Inline::Break),
+            // A footnote or endnote: its number is LibreOffice's to draw, and its
+            // paragraphs become the note's text.
+            "note" => {
+                let paras: Vec<Vec<Inline>> = child
+                    .children()
+                    .filter(|c| c.tag_name().name() == "note-body")
+                    .flat_map(|b| b.children().filter(|p| p.is_element()))
+                    .map(|p| inlines_of(p, styles))
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                if !paras.is_empty() {
+                    out.push(Inline::Footnote(paras));
+                }
+            }
             "s" => out.push(Inline::Text(" ".into())),
             "tab" => out.push(Inline::Text("\t".into())),
             _ => collect(child, styles, inherited, out),
@@ -320,6 +334,22 @@ mod tests {
   <office:body><office:text>{inner}</office:text></office:body>
 </office:document-content>"#
         )
+    }
+
+    #[test]
+    fn a_footnote_comes_in_as_a_note_not_as_text_in_the_line() {
+        let path = make_odt(&wrap_doc(
+            r#"<text:p>Claim.<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p>See <text:span text:style-name="T1">The Book</text:span>, 12.</text:p></text:note-body></text:note> More.</text:p>"#,
+            r#"<style:style style:name="T1" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>"#,
+        ));
+        let doc = read(&path).expect("should read");
+        let out = crate::doc_import::to_typst(&doc);
+        assert!(
+            out.contains("Claim.#footnote[See _The Book_, 12.] More."),
+            "{out}"
+        );
+        crate::doc_import::tests::assert_compiles(&out);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
     #[test]

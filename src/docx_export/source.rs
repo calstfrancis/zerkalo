@@ -30,6 +30,28 @@ pub type HeadingLooks = Vec<(Option<u8>, HeadingLook)>;
 /// compile as a `<meta name="zk-style">` — the export mirrors whatever the document's
 /// own set rules produced, however they were written.
 const STYLE_PROBE: &str = r#"
+#let zk-plain(c) = if c == none { "" } else if type(c) == str { c } else if c.has("text") { c.text } else if c.has("children") { c.children.map(zk-plain).join() } else if c.has("body") { zk-plain(c.body) } else if c.func() == [ ].func() { " " } else { "" }
+#let zk-margins() = {
+  let w = if page.width == auto { 595.28pt } else { page.width }
+  let h = if page.height == auto { 841.89pt } else { page.height }
+  let fallback = calc.min(w, h) * 2.5 / 21
+  let m = page.margin
+  ("top", "right", "bottom", "left").map(k => {
+    let v = if type(m) == dictionary { m.at(k, default: auto) } else { m }
+    let abs = if v == auto { fallback } else if type(v) == relative { v.length.to-absolute() + w * (v.ratio / 100%) } else if type(v) == length { v.to-absolute() } else if type(v) == ratio { w * (v / 100%) } else { fallback }
+    str(calc.round(abs / 1pt, digits: 2))
+  })
+}
+// A running header that shows the page number (MLA's "Surname 1"): its alignment
+// and its words. The number itself is a `context` (that's all its repr shows), so
+// only a header on a document with no other page numbering counts.
+#let zk-header() = {
+  let hd = page.header
+  if page.numbering != none or hd == none or hd == auto or not ("context" in repr(hd)) { return "" }
+  let a = repr(hd)
+  let side = if "right" in a { "right" } else if "center" in a { "center" } else { "left" }
+  side + "|" + zk-plain(hd).replace(";", ",").replace("=", "-").trim()
+}
 #context {
   let pt(l) = if type(l) == length { calc.round(l.to-absolute() / 1pt, digits: 2) } else { 0 }
   let fli = par.first-line-indent
@@ -46,6 +68,9 @@ const STYLE_PROBE: &str = r#"
     "lang=" + text.lang,
     "pw=" + str(pt(page.width)),
     "ph=" + str(pt(page.height)),
+    "margins=" + zk-margins().join(","),
+    "pnum=" + if page.numbering == none { "" } else { repr(page.number-align) },
+    "phead=" + zk-header(),
   ).join(";")))
 }
 "#;
@@ -79,15 +104,62 @@ pub fn prepare(content: &str) -> (String, HeadingLooks) {
         offset += len;
     }
 
-    let mut out = String::with_capacity(content.len() + STYLE_PROBE.len());
+    let mut edits: Vec<(usize, usize, &str)> =
+        remove.into_iter().map(|(a, b)| (a, b, "")).collect();
+    page_marks(&typst::syntax::LinkedNode::new(&root), &mut edits);
+    edits.sort_by_key(|e| e.0);
+
+    let mut out = String::with_capacity(content.len() + STYLE_PROBE.len() + BIB_PROBE.len());
+    out.push_str(BIB_PROBE);
     let mut last = 0;
-    for (start, end) in remove {
+    for (start, end, with) in edits {
+        if start < last {
+            continue;
+        }
         out.push_str(&content[last..start]);
+        out.push_str(with);
         last = end;
     }
     out.push_str(&content[last..]);
     out.push_str(STYLE_PROBE);
     (out, looks)
+}
+
+/// Put first, so it wraps every bibliography: reports the line spacing the
+/// document's own rules give the bibliography, which often differs from the body's
+/// (single-spaced entries in a double-spaced paper).
+const BIB_PROBE: &str = r#"#show bibliography: it => it + context html.elem("meta", attrs: (name: "zk-bib", content: "leading=" + str(calc.round(par.leading.to-absolute() / 1pt, digits: 2)) + ";spacing=" + str(calc.round(par.spacing.to-absolute() / 1pt, digits: 2))))
+"#;
+
+/// What a page break turns into for the HTML compile, which otherwise drops it.
+const PAGE_BREAK_MARK: &str = r#"html.elem("hr", attrs: (class: "zk-pagebreak"))"#;
+/// What `counter(page).update(..)` turns into: page numbers start again here, as a
+/// title page followed by `counter(page).update(1)` asks.
+const RESTART_MARK: &str = r#"html.elem("hr", attrs: (class: "zk-restart"))"#;
+
+/// Every `pagebreak(..)` and `counter(page).update(..)` call, to be replaced by a
+/// marker the Word export reads back (see [`PAGE_BREAK_MARK`]).
+fn page_marks(node: &typst::syntax::LinkedNode, edits: &mut Vec<(usize, usize, &'static str)>) {
+    if let Some(call) = node.cast::<ast::FuncCall>() {
+        let callee = call.callee().to_untyped().full_text();
+        let callee = callee.trim();
+        let compact: String = callee.chars().filter(|c| !c.is_whitespace()).collect();
+        let mark = if compact == "pagebreak" {
+            Some(PAGE_BREAK_MARK)
+        } else if compact == "counter(page).update" {
+            Some(RESTART_MARK)
+        } else {
+            None
+        };
+        if let Some(mark) = mark {
+            let start = node.offset();
+            edits.push((start, start + node.len(), mark));
+            return;
+        }
+    }
+    for child in node.children() {
+        page_marks(&child, edits);
+    }
 }
 
 /// `Some(level)` for a show rule whose selector is `heading` or
@@ -166,7 +238,7 @@ mod tests {
     fn leaves_nested_and_non_heading_rules_alone() {
         let doc = "#let f(body) = { show heading: set text(red); body }\n#show strong: emph\n";
         let (out, looks) = prepare(doc);
-        assert!(out.starts_with(doc));
+        assert!(out.contains(doc));
         assert!(looks.is_empty());
     }
 }

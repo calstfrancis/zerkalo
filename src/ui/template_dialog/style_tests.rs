@@ -26,10 +26,22 @@ fn a_new_document_names_its_reference_list_the_way_the_style_does() {
         );
     }
     let sbl = generate_typst_template(&settings_for("sbl"));
+    let bib_line = sbl
+        .lines()
+        .find(|l| l.starts_with("#bibliography("))
+        .expect("SBL writes a bibliography");
     assert!(
-        !sbl.contains("title:"),
+        !bib_line.contains("title:"),
         "SBL keeps Typst's \"Bibliography\""
     );
+}
+
+#[test]
+fn a_new_document_carries_its_title_and_author_for_pdf_readers() {
+    let doc = generate_typst_template(&settings_for("chicago-notes"));
+    let lets = doc.find("#let doc-date").expect("a date line");
+    let meta = doc.find(DOCUMENT_METADATA).expect("document metadata");
+    assert!(meta > lets, "the metadata follows the variables it reads");
 }
 
 #[test]

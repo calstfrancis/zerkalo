@@ -934,6 +934,21 @@ impl CitationPanel {
                 box_.append(&title_lbl);
             }
 
+            if !entry.ignored.is_empty() {
+                // Said in words, not only by an icon, so a screen reader
+                // hears it with the row.
+                let lost = Label::new(Some(&ignored_note(&entry.ignored)));
+                lost.add_css_class("caption");
+                lost.add_css_class("warning");
+                lost.set_xalign(0.0);
+                lost.set_wrap(true);
+                lost.set_tooltip_text(Some(
+                    "Typst's citations don't print these biblatex fields. Put what matters \
+                     in the note field, or in the title, if your style needs it.",
+                ));
+                box_.append(&lost);
+            }
+
             row.set_child(Some(&box_));
             self.list.append(&row);
             shown += 1;
@@ -1045,6 +1060,16 @@ impl CitationPanel {
 /// The text a click on `key` inserts: `#cv-entry("key")` for a CV element, otherwise a
 /// citation — `@key`, or `@key[p. 12]` when `page` is filled in (the same text Kartoteka's Cite
 /// box produces, from `fond_bib::cite`).
+/// "Citations leave out its original date and original publisher."
+fn ignored_note(fields: &[&str]) -> String {
+    let list = match fields {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    };
+    format!("Citations leave out its {list}.")
+}
+
 fn insert_text_for(key: &str, cv: bool, page: &str) -> String {
     if cv {
         format!("#cv-entry(\"{}\")", crate::typst_text::string_body(key))
@@ -1071,7 +1096,19 @@ fn note_text(parts: &[String]) -> String {
 
 #[cfg(test)]
 mod insert_text_tests {
-    use super::{insert_text_for, note_part, note_text};
+    use super::{ignored_note, insert_text_for, note_part, note_text};
+
+    #[test]
+    fn a_left_out_field_is_named_in_a_sentence() {
+        assert_eq!(
+            ignored_note(&["original date"]),
+            "Citations leave out its original date."
+        );
+        assert_eq!(
+            ignored_note(&["original date", "original publisher", "editor's role"]),
+            "Citations leave out its original date, original publisher and editor's role."
+        );
+    }
 
     #[test]
     fn a_built_note_joins_its_sources_with_semicolons() {
