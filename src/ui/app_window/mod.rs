@@ -144,8 +144,11 @@ impl AppWindow {
         // The real DB is opened and scanned on a background thread; the RefCell
         // contents are swapped in when the thread finishes.
         let library = Rc::new(RefCell::new(Library::open_in_memory()));
+        // Some(true) once loading finished with only a stand-in library.
+        let library_is_standin: Rc<Cell<Option<bool>>> = Rc::new(Cell::new(None));
         {
             let library_bg = library.clone();
+            let standin_flag = library_is_standin.clone();
             let work_dir_bg = config.work_dir.clone();
             let global_bib_bg = config.bib_path.clone();
             let folder_bg = config.work_dir.clone();
@@ -185,6 +188,7 @@ impl AppWindow {
                 match receiver.try_recv() {
                     Ok((lib, persistent)) => {
                         *library_bg.borrow_mut() = lib;
+                        standin_flag.set(Some(!persistent));
                         tracing::info!("Library DB ready");
                         // Only now: before this the library is an empty
                         // placeholder with nothing to export.
@@ -331,6 +335,25 @@ impl AppWindow {
         // font/size wiring below needs it, the menu wiring does too, and so do
         // several later sections.
         let toast_overlay = adw::ToastOverlay::new();
+        {
+            // Say so if the Library's file couldn't be opened: labels, projects
+            // and pins set this session would otherwise vanish without a word.
+            let toasts = toast_overlay.clone();
+            let flag = library_is_standin.clone();
+            glib::timeout_add_local(Duration::from_millis(500), move || match flag.get() {
+                None => glib::ControlFlow::Continue,
+                Some(false) => glib::ControlFlow::Break,
+                Some(true) => {
+                    let t = adw::Toast::new(
+                        "Your documents are fine, but the Library's list couldn't be opened, \
+                         so labels, projects and pins changed now won't be kept.",
+                    );
+                    t.set_timeout(0);
+                    toasts.say(t);
+                    glib::ControlFlow::Break
+                }
+            });
+        }
 
         // ── Apply initial settings ──────────────────────────────────────────
 
@@ -2577,6 +2600,54 @@ impl AppWindow {
                 }
                 let now = crate::git_sync::syncs_finished();
                 if now == seen.get() {
+                    // No sync of Zerkalo's own since the last look: check for a
+                    // file changed by something else (a sync folder, another
+                    // editor, a terminal), which would otherwise be written over.
+                    let outside = ep.outside_changes();
+                    for (path, text) in outside.arrived.iter().chain(&outside.under_typing) {
+                        save_snapshot(&root, path, text);
+                    }
+                    if !outside.arrived.is_empty() {
+                        let names = file_list(outside.arrived.iter().map(|(p, _)| p).collect());
+                        let t = if cfg.borrow().comfort.arriving_writing
+                            == crate::config::ArrivingWriting::Update
+                        {
+                            for (path, text) in &outside.arrived {
+                                ep.take_arrival(path, text);
+                            }
+                            adw::Toast::new(&format!(
+                                "{names} changed outside Zerkalo, so it now shows the newer \
+                                 writing. Ctrl+Z brings back what was there."
+                            ))
+                        } else {
+                            let t = adw::Toast::new(&format!(
+                                "{names} changed outside Zerkalo. What's on screen hasn't \
+                                 changed, and the newer writing is kept in ☰ → Recover…."
+                            ));
+                            let ep = ep.clone();
+                            let arrived = outside.arrived.clone();
+                            t.set_button_label(Some("Show it"));
+                            t.connect_button_clicked(move |_| {
+                                for (path, text) in &arrived {
+                                    if !ep.is_modified(path) {
+                                        ep.take_arrival(path, text);
+                                    }
+                                }
+                            });
+                            t
+                        };
+                        t.set_timeout(0);
+                        toasts.say(t);
+                    }
+                    if !outside.under_typing.is_empty() {
+                        let t = adw::Toast::new(&format!(
+                            "{} changed outside Zerkalo while you were writing. Your version \
+                             stays on screen; the other one is kept in ☰ → Recover….",
+                            file_list(outside.under_typing.iter().map(|(p, _)| p).collect())
+                        ));
+                        t.set_timeout(0);
+                        toasts.say(t);
+                    }
                     return glib::ControlFlow::Continue;
                 }
                 seen.set(now);
@@ -2673,7 +2744,26 @@ impl AppWindow {
                     t.set_timeout(12);
                     toasts.say(t);
                 }
+                // Everything that arrived is handled (and kept as a version), so
+                // the outside-change check starts again from the files as they are.
+                ep.restamp_all();
                 glib::ControlFlow::Continue
+            });
+        }
+        {
+            // A save about to replace writing that arrived from outside Zerkalo
+            // keeps that writing as a saved version first.
+            let root = project_root.clone();
+            let toasts = toast_overlay.clone();
+            editor_pane.set_on_overwrite_outside_change(move |path, text| {
+                save_snapshot(&root, &path, &text);
+                let name = file_list(vec![&path]);
+                let t = adw::Toast::new(&format!(
+                    "{name} had changed outside Zerkalo. Your version is saved; the other \
+                     one is kept in ☰ → Recover…."
+                ));
+                t.set_timeout(0);
+                toasts.say(t);
             });
         }
         {

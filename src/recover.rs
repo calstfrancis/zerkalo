@@ -331,8 +331,9 @@ pub fn bring_back_from_saved_copy(
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    crate::bibliography::write_atomic(&path, &String::from_utf8_lossy(&out.stdout))
-        .map_err(|e| e.to_string())?;
+    // The bytes exactly as saved: a picture or PDF in the project must come
+    // back whole, not run through a text conversion.
+    crate::error::atomic_write(&path, &out.stdout).map_err(|e| e.to_string())?;
     Ok(path)
 }
 

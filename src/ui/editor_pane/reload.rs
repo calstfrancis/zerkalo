@@ -132,6 +132,7 @@ impl EditorPane {
         apply_simple_mode_tag(&buffer, sm);
         // The buffer now equals the file, so it holds nothing unsaved.
         self.mark_saved(&path.to_path_buf());
+        self.restamp(path, None);
     }
 
     pub(super) fn reload_tab(&self, path: PathBuf, content: &str, focus: bool) {
@@ -152,6 +153,7 @@ impl EditorPane {
             replace_text_minimally(&buffer, content);
             buffer.end_irreversible_action();
             buffer.set_modified(false);
+            self.restamp(&path, None);
             {
                 let sm = *self.simple_mode.borrow();
                 apply_simple_mode_tag(&buffer, sm);

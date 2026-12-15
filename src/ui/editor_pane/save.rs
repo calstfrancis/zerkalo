@@ -59,16 +59,29 @@ impl EditorPane {
     /// proceeding as if the save silently succeeded.
     pub fn save_all_modified(&self) -> Vec<PathBuf> {
         let mut outcomes: Vec<(PathBuf, Option<String>)> = Vec::new();
+        let mut pending: Vec<(PathBuf, String)> = Vec::new();
+        for (path, tab) in self.state.borrow().tabs.iter() {
+            if tab.modified {
+                let (start, end) = tab.buffer.bounds();
+                pending.push((
+                    path.clone(),
+                    tab.buffer.text(&start, &end, true).to_string(),
+                ));
+            }
+        }
+        // Checked with the state released: the listener keeps a saved version
+        // and may show a message, which must not run under a borrow.
+        for (path, content) in &pending {
+            self.guard_outside_change(path, content);
+        }
         let (saved, failed): (Vec<(TabMark, PathBuf, Buffer)>, Vec<PathBuf>) = {
             let mut state = self.state.borrow_mut();
             let mut saved = Vec::new();
             let mut failed = Vec::new();
-            for (path, tab) in state.tabs.iter_mut() {
-                if !tab.modified {
+            for (path, content) in &pending {
+                let Some(tab) = state.tabs.get_mut(path) else {
                     continue;
-                }
-                let (start, end) = tab.buffer.bounds();
-                let content = tab.buffer.text(&start, &end, true);
+                };
                 let write = crate::error::atomic_write(path, content.as_bytes());
                 outcomes.push((
                     path.clone(),
@@ -76,6 +89,7 @@ impl EditorPane {
                 ));
                 if write.is_ok() {
                     tab.modified = false;
+                    tab.disk_stamp = super::disk_stamp::DiskStamp::now(path, Some(content));
                     saved.push((tab.dot_label.clone(), path.clone(), tab.buffer.clone()));
                 } else {
                     failed.push(path.clone());
@@ -117,10 +131,12 @@ impl EditorPane {
         let Some(content) = self.get_active_content() else {
             return Ok(None);
         };
+        self.guard_outside_change(&path, &content);
         if let Err(e) = crate::error::atomic_write(&path, content.as_bytes()) {
             self.note_save_result(path, Some(crate::error::io_reason(&e)));
             return Err(e);
         }
+        self.restamp(&path, Some(&content));
         crate::auto_save::clear(&path);
         self.mark_saved(&path);
         Ok(Some(path))

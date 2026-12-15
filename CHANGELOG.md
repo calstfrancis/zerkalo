@@ -3,6 +3,21 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Edits made outside Zerkalo are noticed.** If another program, or a sync from another computer, changes a file you have open, Zerkalo now sees it within a second instead of only after its own sync. A file you haven't touched picks up the new text (or offers to, if you've asked to be asked first). If you have unsaved typing in it, your typing stays on screen and the other version is kept in ☰ → Recover…, so neither is lost. Saving over a file that changed on disk also keeps a copy of the version it replaces.
+- **Get latest works with a GitHub token.** It used to fetch with your token and then pull without it, which could fail on a private backup. It now uses the copy it just fetched.
+- **Backups can't overlap or hang.** Two syncs started close together now take turns instead of running over each other, git never stops to ask for a password nobody can see, a stalled connection gives up after a minute, and a sync that was cut off part way is tidied up before the next one starts.
+- **File names in other alphabets are backed up.** Names in Cyrillic, Greek or Hebrew, or with spaces, were sometimes misread when listing what changed.
+- **Saved copies are written safely everywhere.** Template sidecars, bibliography files, library exports and files brought back from Recover now all go through the same write-then-rename step as documents, so a crash mid-write can't leave half a file. Bringing back a saved copy keeps its exact bytes.
+- **A library that can't be opened says so.** If the library database can't be opened and Zerkalo is working from a temporary stand-in, a message tells you that changes won't be kept. Upgrades to the library's layout that fail for a real reason are now logged instead of ignored.
+
+### Changed
+
+- **The preview redraws faster.** Pages that haven't changed since the last draw are reused instead of being drawn again.
+
 ## [0.73.1] "Mended Seam" — 2026-12-12 — A safer JSON reader
 
 ### Fixed

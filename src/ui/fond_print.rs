@@ -22,7 +22,7 @@ impl PageSource for TypstPages {
         let r = crate::compiler::render_page_rgba(p, px_per_pt as f32);
         let size = p.frame.size();
         Some(Rendered {
-            rgba: r.rgba,
+            rgba: r.rgba.to_vec(),
             width: r.width,
             height: r.height,
             pt: (size.x.to_pt(), size.y.to_pt()),

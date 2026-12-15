@@ -32,6 +32,7 @@ mod context_menu;
 mod counters;
 mod cursor;
 mod diagnostics;
+mod disk_stamp;
 mod find;
 mod format_bar;
 mod hover;
@@ -145,6 +146,8 @@ struct EditorTab {
     ghost_label: Label,
     ghost_item: Rc<RefCell<Option<CompletionItem>>>,
     session_start_words: u32,
+    /// What the file looked like when Zerkalo last read or wrote it.
+    disk_stamp: Option<disk_stamp::DiskStamp>,
 }
 
 struct EditorState {
@@ -173,6 +176,7 @@ pub struct EditorPane {
     on_change: Rc<RefCell<Option<Box<dyn Fn()>>>>,
     on_modified_changed: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
     on_file_dirty: Rc<RefCell<Option<Box<dyn Fn(PathBuf, bool)>>>>,
+    on_overwrite_outside_change: Rc<RefCell<Option<Box<dyn Fn(PathBuf, String)>>>>,
     save_problems: Rc<RefCell<Vec<(PathBuf, String)>>>,
     on_save_problems: Rc<RefCell<Option<Box<dyn Fn(&[(PathBuf, String)])>>>>,
     on_image_drop: Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>>,
@@ -664,6 +668,7 @@ impl EditorPane {
             on_change,
             on_modified_changed,
             on_file_dirty,
+            on_overwrite_outside_change: Rc::new(RefCell::new(None)),
             save_problems: Rc::new(RefCell::new(Vec::new())),
             on_save_problems: Rc::new(RefCell::new(None)),
             on_image_drop,
@@ -2187,6 +2192,7 @@ impl EditorPane {
         // The loaded text is the saved state undo can return to.
         buffer.set_modified(false);
         let session_start_words = count_words(content);
+        let disk_stamp = disk_stamp::DiskStamp::now(&path, None);
         self.state.borrow_mut().tabs.insert(
             path,
             EditorTab {
@@ -2201,6 +2207,7 @@ impl EditorPane {
                 ghost_label,
                 ghost_item,
                 session_start_words,
+                disk_stamp,
             },
         );
 

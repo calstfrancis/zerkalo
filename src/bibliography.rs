@@ -382,17 +382,7 @@ fn entries_from_bibliography(bib: &Bibliography) -> Vec<BibEntry> {
 /// A symlinked file (a Zotero export linked into the project) is written
 /// through to its target rather than replaced by a plain file.
 pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let mut tmp = target.clone().into_os_string();
-    tmp.push(".tmp-zerkalo");
-    let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, text)?;
-    if let Ok(meta) = std::fs::metadata(&target) {
-        let _ = std::fs::set_permissions(&tmp, meta.permissions());
-    }
-    std::fs::rename(&tmp, &target).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
+    crate::error::atomic_write(path, text.as_bytes())
 }
 
 /// Matches an entry header `@type{key,` — group 3 is the key. Works on a

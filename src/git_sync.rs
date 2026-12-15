@@ -45,19 +45,37 @@ pub fn git_available() -> bool {
 /// Returns a `Command` pre-loaded with `git -C <repo>`, using the bundled git
 /// when present and `flatpak-spawn --host git` otherwise.
 pub(crate) fn git_cmd(repo_path: &Path) -> Command {
+    // The folder is passed as an OS string, never through a lossy &str: a
+    // folder name that isn't valid UTF-8 used to become ".", so git ran in
+    // whatever folder Zerkalo happened to start in.
     let mut cmd = if let Some(path) = bundled_git() {
         let mut cmd = Command::new(path);
-        cmd.args(["-C", path_str(repo_path)]);
+        cmd.arg("-C").arg(repo_path);
         cmd
     } else if in_flatpak() {
         let mut cmd = Command::new("flatpak-spawn");
-        cmd.args(["--host", "git", "-C", path_str(repo_path)]);
+        cmd.args(["--host", "--env=GIT_TERMINAL_PROMPT=0", "git", "-C"])
+            .arg(repo_path);
         cmd
     } else {
         let mut cmd = Command::new("git");
-        cmd.args(["-C", path_str(repo_path)]);
+        cmd.arg("-C").arg(repo_path);
         cmd
     };
+    // Zerkalo runs git in the background with nobody at a terminal: a question
+    // (a username, a password, a passphrase) must fail at once instead of
+    // waiting forever, and a network transfer that has stalled must give up.
+    // Either used to leave every later backup waiting behind it for the rest
+    // of the session.
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .env("SSH_ASKPASS_REQUIRE", "never")
+        .stdin(std::process::Stdio::null());
+    cmd.args([
+        "-c",
+        "http.lowSpeedLimit=1000",
+        "-c",
+        "http.lowSpeedTime=60",
+    ]);
     // Force English output so the substring matches in is_auth_error() and the
     // "nothing to commit" check below are reliable regardless of the user's locale.
     cmd.env("LANG", "C").env("LC_ALL", "C");
@@ -147,14 +165,20 @@ pub fn repo_allowed(root: &Path, work_dir: &Path, listed: &[std::path::PathBuf])
 
 // ── Knowing when a sync is running or has run ────────────────────────────────
 
-static SYNC_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SYNC_ACTIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static SYNC_COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Held for the whole of a sync, Get latest or Replace with GitHub's copy, so
+/// two of them never run on the folder at once: they would trip over git's
+/// lock file, and a backup commit landing in the middle of a replace would end
+/// up outside the saved copy the writer was promised.
+static SYNC_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// Whether a sync is in the middle of committing and pulling. Anything else
-/// that writes into the folder should wait: a file changing between the commit
-/// and the pull makes `pull --rebase` refuse, and the push after it is skipped.
+/// Whether a sync is in the middle of committing and pulling (or waiting for
+/// one to finish). Anything else that writes into the folder should wait: a
+/// file changing between the commit and the pull makes the rebase refuse, and
+/// the push after it is skipped.
 pub fn sync_active() -> bool {
-    SYNC_ACTIVE.load(std::sync::atomic::Ordering::SeqCst)
+    SYNC_ACTIVE.load(std::sync::atomic::Ordering::SeqCst) > 0
 }
 
 /// How many syncs have finished — it moves whenever files may have arrived.
@@ -162,20 +186,41 @@ pub fn syncs_finished() -> usize {
     SYNC_COUNT.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-struct SyncRunning;
+struct SyncRunning {
+    _turn: std::sync::MutexGuard<'static, ()>,
+}
 
 impl SyncRunning {
+    /// Waits for any other sync to finish, then marks this one as running.
     fn begin() -> Self {
-        SYNC_ACTIVE.store(true, std::sync::atomic::Ordering::SeqCst);
-        SyncRunning
+        SYNC_ACTIVE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let turn = SYNC_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        SyncRunning { _turn: turn }
     }
 }
 
 impl Drop for SyncRunning {
     fn drop(&mut self) {
-        SYNC_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
         SYNC_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        SYNC_ACTIVE.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
+}
+
+/// A rebase left stopped part-way (Zerkalo quit, or the computer slept, in the
+/// middle of a backup) is undone before anything else, so the folder's own
+/// branch and files are back exactly as they were before it started. Without
+/// this the next backup would stage conflict markers and commit them on a
+/// detached HEAD.
+fn recover_interrupted_rebase(repo_path: &Path) -> Result<(), String> {
+    if !rebase_in_progress(repo_path) {
+        return Ok(());
+    }
+    tracing::warn!("Undoing a rebase left part-way in {}", repo_path.display());
+    run_git(repo_path, &["rebase", "--abort"]).map_err(|e| {
+        format!("An earlier backup stopped part-way and couldn't be undone automatically: {e}")
+    })
 }
 
 // ── Public types ─────────────────────────────────────────────────────────────
@@ -323,21 +368,35 @@ pub fn current_branch(repo_path: &Path) -> String {
 
 /// Returns display names of files changed since the last commit.
 pub fn changed_files(repo_path: &Path) -> Vec<String> {
-    let Ok(out) = git_cmd(repo_path).args(["status", "--porcelain"]).output() else {
+    // `-z`: names come through exactly as written (Cyrillic and Greek file
+    // names included) instead of quoted with octal escapes.
+    let Ok(out) = git_cmd(repo_path)
+        .args(["status", "--porcelain", "-z"])
+        .output()
+    else {
         return Vec::new();
     };
 
     if !out.status.success() {
         return Vec::new();
     }
+    porcelain_z_names(&String::from_utf8_lossy(&out.stdout))
+}
 
+/// The distinct file names (no folders) in `git status --porcelain -z` output.
+/// A rename's entry is followed by its old name, which is skipped.
+fn porcelain_z_names(out: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
-        if line.len() < 4 {
+    let mut fields = out.split('\0');
+    while let Some(entry) = fields.next() {
+        if entry.len() < 4 {
             continue;
         }
-        let entry = &line[3..];
-        let filename = entry.split(" -> ").last().unwrap_or(entry).trim();
+        let status = &entry[..2];
+        let filename = &entry[3..];
+        if status.contains('R') || status.contains('C') {
+            fields.next();
+        }
         let basename = Path::new(filename)
             .file_name()
             .and_then(|n| n.to_str())
@@ -379,6 +438,16 @@ pub fn craft_message(changed: &[String]) -> String {
 pub fn sync(repo_path: &Path, github_token: Option<&str>) -> SyncResult {
     let _running = SyncRunning::begin();
     if let Some(msg) = refuse_risky(repo_path) {
+        return SyncResult {
+            committed: false,
+            pushed: false,
+            commit_message: String::new(),
+            error: Some(msg),
+            push_errors: Vec::new(),
+            auth_failed: false,
+        };
+    }
+    if let Err(msg) = recover_interrupted_rebase(repo_path) {
         return SyncResult {
             committed: false,
             pushed: false,
@@ -688,12 +757,21 @@ pub fn waiting_online(repo_path: &Path, github_token: Option<&str>) -> Option<Wa
 /// both sides are left exactly as they were.
 pub fn pull(repo_path: &Path, github_token: Option<&str>) -> PullResult {
     let _running = SyncRunning::begin();
+    pull_holding_turn(repo_path, github_token)
+}
+
+/// `pull`, for a caller that already holds the sync turn.
+fn pull_holding_turn(repo_path: &Path, github_token: Option<&str>) -> PullResult {
     let mut result = PullResult::default();
     if let Some(msg) = refuse_risky(repo_path) {
         result.error = Some(msg);
         return result;
     }
 
+    if let Err(msg) = recover_interrupted_rebase(repo_path) {
+        result.error = Some(msg);
+        return result;
+    }
     let Some(remote) = primary_remote(repo_path) else {
         result.error = Some("This folder isn't connected to an online backup yet.".into());
         return result;
@@ -784,9 +862,11 @@ pub fn pull(repo_path: &Path, github_token: Option<&str>) -> PullResult {
     .map(|t| t.lines().take(8).map(str::to_string).collect())
     .unwrap_or_default();
 
-    let out = git_cmd(repo_path)
-        .args(["pull", "--rebase", remote.as_str(), &theirs])
-        .output();
+    // Rebase onto what `fetch` just brought down. A second `git pull` would
+    // fetch again, this time without the GitHub sign-in, and fail on a private
+    // backup with "could not read Username" — shown as an expired sign-in that
+    // no new token could fix.
+    let out = git_cmd(repo_path).args(["rebase", &upstream]).output();
     match out {
         Err(e) => {
             result.error = Some(e.to_string());
@@ -835,6 +915,10 @@ pub fn force_pull(repo_path: &Path, github_token: Option<&str>) -> ForceResult {
         result.error = Some(msg);
         return result;
     }
+    if let Err(msg) = recover_interrupted_rebase(repo_path) {
+        result.error = Some(msg);
+        return result;
+    }
 
     let Some(remote) = primary_remote(repo_path) else {
         result.error = Some("This folder isn't connected to an online backup yet.".into());
@@ -851,7 +935,7 @@ pub fn force_pull(repo_path: &Path, github_token: Option<&str>) -> ForceResult {
         if has_commits(repo_path) {
             result.nothing_online = true;
         } else {
-            let pulled = pull(repo_path, github_token);
+            let pulled = pull_holding_turn(repo_path, github_token);
             result.error = pulled.error;
             result.nothing_online = pulled.nothing_online;
         }
@@ -1020,10 +1104,6 @@ fn is_auth_error(msg: &str) -> bool {
 
 // ── Internals ─────────────────────────────────────────────────────────────────
 
-fn path_str(p: &Path) -> &str {
-    p.to_str().unwrap_or(".")
-}
-
 fn run_git(repo_path: &Path, args: &[&str]) -> Result<(), String> {
     let out = git_cmd(repo_path)
         .args(args)
@@ -1048,6 +1128,20 @@ fn lossy_combined(out: &std::process::Output) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn porcelain_z_keeps_cyrillic_names_and_skips_a_renames_old_name() {
+        let out = " M главы/введение.typ\0R  новое.typ\0старое.typ\0?? a b.typ\0";
+        assert_eq!(
+            porcelain_z_names(out),
+            vec![
+                "введение.typ".to_string(),
+                "новое.typ".into(),
+                "a b.typ".into()
+            ]
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -1307,6 +1401,61 @@ mod tests {
             "B rewrote this differently\n"
         );
         assert_eq!(g(b.path(), &["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn a_rebase_left_part_way_is_undone_before_anything_else() {
+        let (remote, a) = online_with_one_commit();
+        let b = tempfile::tempdir().unwrap();
+        g(b.path(), &["clone", remote.path().to_str().unwrap(), "."]);
+        identify(b.path());
+        std::fs::write(a.path().join("essay.typ"), "A rewrote this\n").unwrap();
+        g(a.path(), &["commit", "-am", "A"]);
+        g(a.path(), &["push"]);
+        std::fs::write(b.path().join("essay.typ"), "B's words\n").unwrap();
+        g(b.path(), &["commit", "-am", "B"]);
+        g(b.path(), &["fetch"]);
+        // As if Zerkalo quit in the middle of a backup: a rebase stopped on a
+        // conflict, with markers in the file and HEAD detached.
+        let stuck = std::process::Command::new("git")
+            .arg("-C")
+            .arg(b.path())
+            .args(["rebase", "origin/main"])
+            .output()
+            .unwrap();
+        assert!(!stuck.status.success());
+        assert!(rebase_in_progress(b.path()));
+
+        let r = pull(b.path(), None);
+        assert!(r.conflict, "{r:?}");
+        assert!(!rebase_in_progress(b.path()));
+        assert_eq!(g(b.path(), &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
+        assert_eq!(
+            std::fs::read_to_string(b.path().join("essay.typ")).unwrap(),
+            "B's words\n"
+        );
+        assert_eq!(g(b.path(), &["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn two_syncs_at_once_take_turns() {
+        let (_remote, a) = online_with_one_commit();
+        let path = a.path().to_path_buf();
+        let handles: Vec<_> = (0..3)
+            .map(|i| {
+                let p = path.clone();
+                std::thread::spawn(move || {
+                    std::fs::write(p.join(format!("n{i}.typ")), "x").unwrap();
+                    sync(&p, None)
+                })
+            })
+            .collect();
+        for h in handles {
+            let r = h.join().unwrap();
+            assert!(r.error.is_none(), "{:?}", r.error);
+            assert!(r.push_errors.is_empty(), "{:?}", r.push_errors);
+        }
+        assert_eq!(g(a.path(), &["status", "--porcelain"]), "");
     }
 
     #[test]

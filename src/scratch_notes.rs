@@ -97,7 +97,10 @@ mod tests {
                 None,
             )
             .unwrap();
-            pages.into_iter().map(|p| p.rgba).collect::<Vec<_>>()
+            pages
+                .into_iter()
+                .map(|p| p.rgba.to_vec())
+                .collect::<Vec<_>>()
         };
         let with_notes = format!(
             "{HELPER}\nFirst paragraph.\n\n#scratch[A note][Another]\n\nSecond.\n\n#scratch[\n  - listed\n]\n"

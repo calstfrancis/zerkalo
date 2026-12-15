@@ -29,27 +29,10 @@ pub fn save_sidecar(typ_path: &std::path::Path, s: &SidecarSettings) {
 /// rename is atomic on every filesystem Zerkalo runs on, so the file is either
 /// entirely the old content or entirely the new one.
 pub fn write_atomically(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
-    use std::io::Write;
-
-    let dir = path.parent().unwrap_or(std::path::Path::new("."));
-    let stem = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let tmp = dir.join(format!(".{stem}.zerkalo-tmp"));
-
-    {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(contents.as_bytes())?;
-        f.sync_all()?;
-    }
-    match std::fs::rename(&tmp, path) {
-        Ok(()) => Ok(()),
-        Err(e) => {
-            let _ = std::fs::remove_file(&tmp);
-            Err(e)
-        }
-    }
+    // One implementation for every write that lands on a document: it fsyncs
+    // the file and its folder, keeps the file's permissions, and writes through
+    // a symlink instead of replacing it.
+    crate::error::atomic_write(path, contents.as_bytes())
 }
 
 /// Copy `path` to a fresh `.typ.bak` before something destructive happens to

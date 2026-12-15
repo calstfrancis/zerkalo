@@ -278,7 +278,10 @@ fn hidden_citation_markers_leave_the_page_as_if_they_were_not_there() {
             None,
         )
         .unwrap();
-        pages.into_iter().map(|p| p.rgba).collect::<Vec<_>>()
+        pages
+            .into_iter()
+            .map(|p| p.rgba.to_vec())
+            .collect::<Vec<_>>()
     };
     let hidden = REM_HELPER.replacen("#let rem-hidden = false", "#let rem-hidden = true", 1);
     assert_ne!(hidden, REM_HELPER);
@@ -350,7 +353,10 @@ fn hidden_rubrics_leave_the_preview_as_if_they_were_not_there() {
         let (pages, _, _) =
             crate::compiler::compile_to_rgba_pages(&path, 1.0, &Default::default(), &inputs, None)
                 .unwrap();
-        pages.into_iter().map(|p| p.rgba).collect::<Vec<_>>()
+        pages
+            .into_iter()
+            .map(|p| p.rgba.to_vec())
+            .collect::<Vec<_>>()
     };
     let with = format!("{RUBRIC_HELPER}\nFirst.\n\n#rubric[Stand][Sit]\n\nSecond.\n");
     let without = format!("{RUBRIC_HELPER}\nFirst.\n\nSecond.\n");

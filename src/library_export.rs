@@ -185,10 +185,28 @@ fn remove_stale_temp_files(root: &Path) {
         let p = e.path();
         if p.is_dir() {
             remove_stale_temp_files(&p);
-        } else if p.extension().is_some_and(|x| x == "tmp-zerkalo") {
+        } else if p.extension().is_some_and(|x| x == "tmp-zerkalo") || is_atomic_temp(&p) {
             std::fs::remove_file(&p).ok();
         }
     }
+}
+
+/// `error::atomic_write`'s temp file: `<name>.<pid>.<n>.tmp`.
+fn is_atomic_temp(p: &Path) -> bool {
+    let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    let Some(rest) = name.strip_suffix(".tmp") else {
+        return false;
+    };
+    let mut parts = rest.rsplitn(3, '.');
+    let n = parts.next().unwrap_or("");
+    let pid = parts.next().unwrap_or("");
+    parts.next().is_some()
+        && !n.is_empty()
+        && n.bytes().all(|b| b.is_ascii_digit())
+        && !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Writes `content` to `path` through a temporary file, so the file is always
@@ -197,12 +215,7 @@ fn write_atomically(path: &Path, content: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("tmp-zerkalo");
-    let result = std::fs::write(&tmp, content).and_then(|_| std::fs::rename(&tmp, path));
-    if result.is_err() {
-        std::fs::remove_file(&tmp).ok();
-    }
-    result
+    crate::error::atomic_write(path, content.as_bytes())
 }
 
 /// Brings the export folder up to date with the library.

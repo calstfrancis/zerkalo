@@ -1046,10 +1046,13 @@ pub fn pdf_bytes_from_document(doc: &PagedDocument) -> Result<Vec<u8>, String> {
 
 /// One rendered page as straight (non-premultiplied) RGBA8, ready to hand to
 /// `GdkPixbuf` without a decode step.
+#[derive(Clone)]
 pub struct RenderedPage {
     pub width: u32,
     pub height: u32,
-    pub rgba: Vec<u8>,
+    /// Shared, so a page that didn't change between two compiles is handed to
+    /// the preview again without being drawn or copied a second time.
+    pub rgba: std::sync::Arc<[u8]>,
 }
 
 /// Compile `root_file` and hand back the laid-out document itself.
@@ -1085,8 +1088,41 @@ pub fn render_page_rgba(page: &typst_layout::Page, pixel_per_pt: f32) -> Rendere
     RenderedPage {
         width: pixmap.width(),
         height: pixmap.height(),
-        rgba,
+        rgba: rgba.into(),
     }
+}
+
+/// The pages the live preview drew last time, by the page's content hash and
+/// the resolution. Typing on page 40 of a thesis changes one or two pages;
+/// every other page comes back from here instead of being drawn again, which
+/// was seconds of work per pause on a long document. Only the last compile's
+/// pages are kept, and the pixels are shared with the preview's own copy, so
+/// this costs next to no memory.
+static PREVIEW_PAGES: Mutex<Option<HashMap<(u128, u32), RenderedPage>>> = Mutex::new(None);
+
+fn render_preview_pages(pages: &[typst_layout::Page], pixel_per_pt: f32) -> Vec<RenderedPage> {
+    let previous = PREVIEW_PAGES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+        .unwrap_or_default();
+    let mut kept = HashMap::with_capacity(pages.len());
+    let rendered: Vec<RenderedPage> = pages
+        .iter()
+        .map(|page| {
+            let key = (typst::utils::hash128(page), pixel_per_pt.to_bits());
+            let r = previous
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| render_page_rgba(page, pixel_per_pt));
+            kept.insert(key, r.clone());
+            r
+        })
+        .collect();
+    *PREVIEW_PAGES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(kept);
+    rendered
 }
 
 /// Compile `root_file` and return each page as raw RGBA pixels.
@@ -1113,11 +1149,7 @@ pub fn compile_to_rgba_pages(
     // tiny-skia stores premultiplied RGBA; GdkPixbuf wants straight.
     // Typst pages are opaque so this is usually identity, but pages with
     // a transparent background would otherwise darken. See render_page_rgba.
-    let pages = doc
-        .pages()
-        .iter()
-        .map(|p| render_page_rgba(p, pixel_per_pt))
-        .collect();
+    let pages = render_preview_pages(doc.pages(), pixel_per_pt);
     Ok((
         pages,
         warnings,

@@ -397,15 +397,9 @@ impl Library {
                 PRIMARY KEY (doc_id, tag_id)
             );",
         )?;
-        self.conn
-            .execute_batch("ALTER TABLE documents ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;")
-            .ok();
-        self.conn
-            .execute_batch("ALTER TABLE documents ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;")
-            .ok();
-        self.conn
-            .execute_batch("ALTER TABLE documents ADD COLUMN trash_path TEXT;")
-            .ok();
+        self.add_column("ALTER TABLE documents ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;");
+        self.add_column("ALTER TABLE documents ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;");
+        self.add_column("ALTER TABLE documents ADD COLUMN trash_path TEXT;");
         // 1 once the user has renamed the document in the Library: from then on
         // a rescan must not overwrite the title with the one in the file.
         let had_custom_titles = self
@@ -417,11 +411,9 @@ impl Library {
             )
             .unwrap_or(0)
             > 0;
-        self.conn
-            .execute_batch(
-                "ALTER TABLE documents ADD COLUMN title_custom INTEGER NOT NULL DEFAULT 0;",
-            )
-            .ok();
+        self.add_column(
+            "ALTER TABLE documents ADD COLUMN title_custom INTEGER NOT NULL DEFAULT 0;",
+        );
         if !had_custom_titles {
             self.protect_existing_titles();
         }
@@ -434,9 +426,7 @@ impl Library {
             "indexed_mtime INTEGER",
             "indexed_len INTEGER",
         ] {
-            self.conn
-                .execute_batch(&format!("ALTER TABLE documents ADD COLUMN {col};"))
-                .ok();
+            self.add_column(&format!("ALTER TABLE documents ADD COLUMN {col};"));
         }
         self.conn
             .execute_batch(
@@ -474,11 +464,9 @@ impl Library {
                 );",
             )
             .ok();
-        self.conn
-            .execute_batch(
-                "ALTER TABLE categories ADD COLUMN parent TEXT REFERENCES categories(name);",
-            )
-            .ok();
+        self.add_column(
+            "ALTER TABLE categories ADD COLUMN parent TEXT REFERENCES categories(name);",
+        );
         self.migrate_category_colors_to_nullable();
         self.conn
             .execute_batch(
@@ -559,6 +547,17 @@ impl Library {
     /// place, so rebuild the table with a nullable column. The old default is
     /// treated as unset: it was applied automatically, never chosen, and a
     /// category that had it already looked exactly like an uncoloured one.
+    /// Runs one `ALTER TABLE … ADD COLUMN`. A column that is already there
+    /// (every start after the first) is the expected case; anything else (a
+    /// full disk, a locked or damaged file) is logged instead of vanishing.
+    fn add_column(&self, sql: &str) {
+        if let Err(e) = self.conn.execute_batch(sql) {
+            if !e.to_string().contains("duplicate column name") {
+                tracing::warn!("Library: couldn't update the database ({sql}): {e}");
+            }
+        }
+    }
+
     fn migrate_category_colors_to_nullable(&self) {
         let color_is_not_null = self
             .conn
