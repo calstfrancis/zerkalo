@@ -28,23 +28,40 @@ pub(super) enum SyncBadge {
     Failed,
 }
 
+/// The badge's look and words for each state. Waiting and failed differ by
+/// shape (a dot, an exclamation mark) as well as colour, so they can be told
+/// apart without seeing colour.
+fn badge_parts(state: &SyncBadge) -> Option<(&'static str, &'static str, &'static str)> {
+    match state {
+        SyncBadge::Clear => None,
+        SyncBadge::Pending => Some((
+            "\u{25cf}",
+            "warning",
+            "Changes here that aren't backed up online yet",
+        )),
+        SyncBadge::Failed => Some((
+            "!",
+            "error",
+            "Not backed up online yet \u{2014} your work is safe on this computer",
+        )),
+    }
+}
+
 pub(super) fn set_sync_badge(badge: &Label, state: SyncBadge) {
+    let was_failed = badge.is_visible() && badge.has_css_class("error");
     badge.remove_css_class("warning");
     badge.remove_css_class("error");
-    match state {
-        SyncBadge::Clear => badge.set_visible(false),
-        SyncBadge::Pending => {
-            badge.add_css_class("warning");
-            badge.set_tooltip_text(Some("Changes here that aren't backed up online yet"));
-            badge.set_visible(true);
-        }
-        SyncBadge::Failed => {
-            badge.add_css_class("warning");
-            badge.set_tooltip_text(Some(
-                "Not backed up online yet \u{2014} your work is safe on this computer",
-            ));
-            badge.set_visible(true);
-        }
+    let Some((mark, class, words)) = badge_parts(&state) else {
+        badge.set_visible(false);
+        return;
+    };
+    badge.set_text(mark);
+    badge.add_css_class(class);
+    badge.set_tooltip_text(Some(words));
+    badge.update_property(&[gtk4::accessible::Property::Label(words)]);
+    badge.set_visible(true);
+    if matches!(state, SyncBadge::Failed) && !was_failed {
+        super::super::a11y::announce(badge, words);
     }
 }
 

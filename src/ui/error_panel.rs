@@ -378,6 +378,10 @@ pub struct ErrorPanel {
     on_go_back: Rc<RefCell<Option<GoBackFn>>>,
     last_clean_label: Label,
     live_label: Label,
+    /// Whether a screen reader has been told there are problems, so it hears
+    /// once when they appear and once when they're gone, not on every
+    /// recompile while the person types.
+    problems_announced: Rc<Cell<bool>>,
     collapsed: Rc<Cell<bool>>,
     on_jump: Rc<RefCell<Option<Box<dyn Fn(PathBuf, u32)>>>>,
     on_try_fix: Rc<RefCell<Option<Box<dyn Fn(DiagMark)>>>>,
@@ -821,6 +825,7 @@ impl ErrorPanel {
             on_go_back,
             last_clean_label,
             live_label,
+            problems_announced: Rc::new(Cell::new(false)),
             collapsed,
             on_jump: Rc::new(RefCell::new(None)),
             on_try_fix: Rc::new(RefCell::new(None)),
@@ -900,6 +905,11 @@ impl ErrorPanel {
         &self.root_widget
     }
 
+    /// Whether the problems list is open on screen.
+    pub fn is_open(&self) -> bool {
+        self.revealer.reveals_child() && self.root_widget.is_mapped()
+    }
+
     pub fn set_build_log(&self, raw: &str) {
         self.build_log_label.set_text(raw);
         self.sync_build_log();
@@ -953,6 +963,7 @@ impl ErrorPanel {
         if errors.is_empty() {
             self.revealer.set_reveal_child(false);
             self.live_label.set_text("");
+            self.announce_cleared();
             self.first_hint_label.set_visible(false);
             return;
         }
@@ -1032,6 +1043,9 @@ impl ErrorPanel {
             format!("{breakdown}. First: {first_msg}")
         };
         self.live_label.set_text(&announcement);
+        if !self.problems_announced.replace(true) {
+            super::a11y::announce(&self.root_widget, &announcement);
+        }
 
         // Build export log
         {
@@ -1097,6 +1111,12 @@ impl ErrorPanel {
 
     /// Tracks how long the current run of problems has lasted, and arms the
     /// timer that offers more help once it has gone on for a while.
+    fn announce_cleared(&self) {
+        if self.problems_announced.replace(false) {
+            super::a11y::announce(&self.root_widget, "No problems now.");
+        }
+    }
+
     fn note_episode(&self, err_count: usize) {
         if err_count == 0 {
             self.episode_active.set(false);
@@ -1202,6 +1222,7 @@ impl ErrorPanel {
         self.clear_rows();
         self.revealer.set_reveal_child(false);
         self.live_label.set_text("");
+        self.announce_cleared();
         self.episode_active.set(false);
         self.stuck_triggered.set(false);
         self.stuck_shown.set(false);

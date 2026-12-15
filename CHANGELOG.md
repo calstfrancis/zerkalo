@@ -14,6 +14,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **PDFs for archiving and for screen readers.** Export has a **PDF for** choice: for reading and printing as before, for archiving (PDF/A-2b, which many thesis offices and repositories ask for), accessible (PDF/UA-1) or both. An accessible PDF needs a document title, and Zerkalo tells you how to add one if it's missing.
 - **New documents carry their title and author.** Documents made from the template dialog now set `#set document(title: …, author: …)`, so a PDF reader shows the paper's title instead of the file name and an accessible PDF can be made straight away.
 - **The Citations panel says what citations leave out.** An entry with an original date or publisher (a reprint of Barth or Calvin), an article kind, a related work, or an editor who revised or redacted rather than edited now says, under its title, which of these its citations won't print, so you can put what matters in a note.
+- **The preview can be read with a screen reader.** The pages are named "Preview, page 2 of 7", and when Tab or F6 lands on them a screen reader reads that page's text.
+- **Problems, failed saves and backups are spoken.** A screen reader now hears when the document first has something to look at and when it's clear again, when a file can't be saved and when it's saved after all, and when a backup fails. Before, these were shown but never said.
+- **F6 moves between the main areas.** F6 goes from the editor to the preview, the problems list and the sidebar in turn, and Shift+F6 goes back, skipping any that's hidden.
 
 ### Changed
 
@@ -25,6 +28,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Quick style changes keep your font.** Picking a style from the style button no longer switches the document to Times New Roman.
 - **The preview redraws faster.** Pages that haven't changed since the last draw are reused instead of being drawn again.
 - **Tablex is no longer offered for new documents.** It isn't maintained any more, and Typst's own `#table()` now merges cells, repeats headers across pages and styles lines. A document that already imports it keeps the import, and the switch for it still shows there.
+- **Typst errors have a double underline.** Spelling keeps the wavy line, as in a word processor; an error in the Typst is now underlined twice, so the two differ by shape and not only by colour (with calm underlines on a dark page both were the same amber).
+- **A failed backup looks different from one that's waiting.** The mark on the backup button is a dot while changes wait to go online and an exclamation mark in red when a backup failed; both used to be the same amber dot.
 
 ### Fixed
 
@@ -37,6 +42,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Quotation marks inside quoted titles.** A title such as *The "Servant" in Isaiah* inside an article title now prints with single inner quotes: “The ‘Servant’ in Isaiah.”
 - **Subtitles show in citations.** A `.bib` entry's `subtitle` and `titleaddon` were left out of every citation and bibliography entry. They're now printed after the title, as "Church Dogmatics: The Doctrine of the Word of God", for the book, collection, series and journal titles alike. Your library file isn't changed.
 - **Footnotes come in with imported documents.** Opening a Word or LibreOffice file used to drop its footnotes and endnotes (Word) or run them into the sentence (LibreOffice). They now come in as `#footnote[…]` where they were. A file whose citations came from Zotero, Mendeley or EndNote, in the text or in its notes, says that those came in as plain text.
+- **Shortcuts work on a Russian keyboard layout.** Ctrl+S, Ctrl+F, Ctrl+K and the other window shortcuts did nothing while the Cyrillic layout was on; they now go by the key's Latin letter, as the editor's own shortcuts already did. Shortcuts with Shift held work whatever Caps Lock is doing.
+- **Keyboard focus shows in lists.** In the outline, problems and citations lists, the row you've reached with the keyboard has a clear outline again; it had only a faint shade.
+- **Every icon button has a name.** The main menu (☰), the preview's ⋯ menu, the sidebar's Outline, Symbols and Files buttons, the whole-project outline switch, and the search panel's Replace and Recent buttons were read out as just "button" or "toggle button".
 
 ## [0.73.1] "Mended Seam" — 2026-12-12 — A safer JSON reader
 

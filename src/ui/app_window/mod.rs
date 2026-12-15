@@ -44,6 +44,7 @@ mod lifecycle;
 mod menus;
 use lifecycle::{autosave_now, wire_startup, LifecycleCtx};
 use menus::{wire_app_menus, wire_document_menus, MenuCtx};
+mod pane_cycle;
 mod panels;
 use header::{build_header, HeaderWidgets};
 use panels::{build_panels, Panels};
@@ -1904,6 +1905,7 @@ impl AppWindow {
         pv_more_btn.set_icon_name("view-more-symbolic");
         pv_more_btn.add_css_class("flat");
         pv_more_btn.set_tooltip_text(Some("Preview options"));
+        pv_more_btn.update_property(&[gtk4::accessible::Property::Label("Preview options")]);
         pv_more_btn.set_popover(Some(&pv_more_popover));
         preview_toolbar.append(&ref_toggle_btn);
         preview_toolbar.append(&pv_more_btn);
@@ -2971,8 +2973,50 @@ impl AppWindow {
         let window = self.window.clone();
         let sync = self.sync_btn.clone();
         let search = self.search_panel.clone();
-        let file_tree = self.file_tree.clone();
-        let outline_panel_f6 = self.outline_panel.clone();
+        let f6_areas = {
+            let ft = self.file_tree.clone();
+            let ed = self.editor_pane.clone();
+            let pv = self.preview_pane.clone();
+            let pv_open = self.preview_pane.clone();
+            let ep = self.error_panel.clone();
+            let ep_open = self.error_panel.clone();
+            let ol = self.outline_panel.clone();
+            let ol_open = self.outline_panel.clone();
+            std::rc::Rc::new(vec![
+                pane_cycle::Area {
+                    root: self.editor_pane.widget().clone().upcast(),
+                    open: Box::new(|| true),
+                    focus: Box::new(move || {
+                        ed.grab_focus();
+                        true
+                    }),
+                },
+                pane_cycle::Area {
+                    root: self.preview_pane.widget().clone().upcast(),
+                    open: Box::new(move || pv_open.widget().is_mapped()),
+                    focus: Box::new(move || pv.focus_pages()),
+                },
+                pane_cycle::Area {
+                    root: self.error_panel.widget().clone().upcast(),
+                    open: Box::new(move || ep_open.is_open()),
+                    focus: Box::new(move || {
+                        ep.widget().child_focus(gtk4::DirectionType::TabForward)
+                    }),
+                },
+                pane_cycle::Area {
+                    root: self.outline_panel.widget().clone().upcast(),
+                    open: Box::new(move || ol_open.widget().is_mapped()),
+                    focus: Box::new(move || {
+                        if ol.showing_files() {
+                            ft.grab_focus();
+                            true
+                        } else {
+                            ol.focus_page()
+                        }
+                    }),
+                },
+            ])
+        };
         let snapshot_root = self.project_root.clone();
         let toast_for_key = self.toast_overlay.clone();
         let config_for_print_key = self.config.clone();
@@ -3183,11 +3227,19 @@ impl AppWindow {
         let help_overlay_for_key = self.help_overlay.clone();
         let tour_for_key = self.tour.clone();
 
-        controller.connect_key_pressed(move |_, key, _, modifier| {
+        controller.connect_key_pressed(move |_, key, keycode, modifier| {
             use gtk4::gdk::ModifierType;
             let ctrl = modifier.contains(ModifierType::CONTROL_MASK);
             let shift = modifier.contains(ModifierType::SHIFT_MASK);
             let alt = modifier.contains(ModifierType::ALT_MASK);
+            // Ctrl+S on a Russian layout arrives as Cyrillic "ы", and
+            // Ctrl+Shift+F as upper-case "F": compare shortcuts by the key's
+            // Latin letter, as the editor already does.
+            let key = if ctrl || alt {
+                crate::keybindings::base_key(key, keycode)
+            } else {
+                key
+            };
 
             // The guided tour, when it's running, takes priority over
             // everything below — Escape ends it (same as clicking Skip), and
@@ -3344,14 +3396,10 @@ impl AppWindow {
                     search.toggle();
                     return glib::Propagation::Stop;
                 }
-                // F6 — cycle pane focus: file tree → editor → (repeat)
+                // F6 / Shift+F6 — move between the editor, preview,
+                // problems and sidebar, skipping any that's hidden.
                 if !ctrl && !alt && key == Key::F6 {
-                    if shift {
-                        editor.grab_focus();
-                    } else {
-                        outline_panel_f6.set_mode("files");
-                        file_tree.grab_focus();
-                    }
+                    pane_cycle::cycle(&window, &f6_areas, shift);
                     return glib::Propagation::Stop;
                 }
             }

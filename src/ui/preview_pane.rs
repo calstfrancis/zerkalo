@@ -231,7 +231,16 @@ impl PreviewPane {
         img_scroll.set_hexpand(true);
         img_scroll.set_vexpand(true);
 
-        let drawing_area = DrawingArea::new();
+        // The pages are pictures, so a screen reader is given their name,
+        // the page in view and, when it lands here, that page's text.
+        let drawing_area = DrawingArea::builder()
+            .accessible_role(gtk4::AccessibleRole::Img)
+            .focusable(true)
+            // Reached with Tab; a click still leaves focus in the editor.
+            .focus_on_click(false)
+            .build();
+        drawing_area.add_css_class("preview-pages");
+        drawing_area.update_property(&[gtk4::accessible::Property::Label("Preview")]);
         drawing_area.set_halign(Align::Center);
         drawing_area.set_valign(Align::Start);
         img_scroll.set_child(Some(&drawing_area));
@@ -827,6 +836,15 @@ impl PreviewPane {
             }
         });
 
+        {
+            let focus = gtk4::EventControllerFocus::new();
+            let pane_f = pane.clone();
+            focus.connect_enter(move |_| {
+                pane_f.describe_for_screen_readers(pane_f.current_page_idx(), pane_f.page_count());
+            });
+            pane.drawing_area.add_controller(focus);
+        }
+
         pane
     }
 
@@ -911,6 +929,16 @@ impl PreviewPane {
 
     pub fn widget(&self) -> &GtkBox {
         &self.root_widget
+    }
+
+    /// Puts keyboard focus on the pages, where a screen reader reads the page
+    /// in view, or on whatever the preview shows instead of them.
+    pub fn focus_pages(&self) -> bool {
+        if self.stack.visible_child_name().as_deref() == Some("ready") {
+            self.drawing_area.grab_focus()
+        } else {
+            self.stack.child_focus(gtk4::DirectionType::TabForward)
+        }
     }
 
     pub fn set_root_file(&self, path: PathBuf) {
@@ -1225,9 +1253,39 @@ impl PreviewPane {
         self.fire_page_changed();
     }
 
+    /// Names the pages for a screen reader: "Preview, page 2 of 7", and,
+    /// while it has focus, the text of that page. The text is only worked
+    /// out then, so typing isn't slowed for everyone else.
+    fn describe_for_screen_readers(&self, current: usize, total: usize) {
+        let name = if total == 0 {
+            "Preview".to_string()
+        } else {
+            format!("Preview, page {} of {total}", current + 1)
+        };
+        self.drawing_area
+            .update_property(&[gtk4::accessible::Property::Label(&name)]);
+        if !self.drawing_area.has_focus() {
+            return;
+        }
+        let text = self
+            .sync
+            .borrow()
+            .as_ref()
+            .map(|(map, _)| map.text_layer().page_text(current))
+            .unwrap_or_default();
+        let text = if text.trim().is_empty() {
+            "This page has no text.".to_string()
+        } else {
+            text
+        };
+        self.drawing_area
+            .update_property(&[gtk4::accessible::Property::Description(&text)]);
+    }
+
     fn fire_page_changed(&self) {
         let current = self.current_page_idx();
         let total = self.page_count();
+        self.describe_for_screen_readers(current, total);
         if total > 0 {
             let parts = self
                 .page_parts

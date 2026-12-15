@@ -261,7 +261,25 @@ const GLOBAL_CSS: &str = "\
         box-shadow: 0 1px 4px alpha(black, 0.3); \
         opacity: 1; transition: opacity 200ms ease; \
     } \
-    .zoom-osd.osd-hidden { opacity: 0; }";
+    .zoom-osd.osd-hidden { opacity: 0; } \
+    /* The shared stylesheet takes the outline off selected rows, which \
+       leaves a keyboard user with only a faint wash to find their place by \
+       in the outline, problems and citations lists. Keyboard focus gets a \
+       clear ring back; a mouse click still shows only the wash. */ \
+    .fond-list row.fond-row:focus-visible, \
+    .fond-list row.fond-row:selected:focus-visible, \
+    .fond-list row.fond-row:selected:focus:focus-visible { \
+        outline: 2px solid @accent_color; \
+        outline-offset: -2px; \
+    } \
+    .preview-pages:focus-visible { \
+        outline: 2px solid @accent_color; \
+        outline-offset: 2px; \
+    } \
+    window.high-contrast .fond-list row.fond-row:focus-visible, \
+    window.high-contrast .fond-list row.fond-row:selected:focus:focus-visible { \
+        outline-width: 3px; \
+    }";
 
 /// Loads all static, app-wide CSS once. Safe to call multiple times (GTK
 /// dedupes identical providers by reference, and this is only invoked once

@@ -120,7 +120,10 @@ pub(super) fn ensure_diag_tags(buffer: &Buffer) {
     let table = buffer.tag_table();
     if table.lookup("zerkalo-diag-error").is_none() {
         let tag = TextTag::new(Some("zerkalo-diag-error"));
-        tag.set_underline(gtk4::pango::Underline::Error);
+        // A double line, not the wavy one: wavy means a spelling slip, as in
+        // a word processor, and with calm underlines on a dark page the two
+        // are the same amber, so only the shape tells them apart.
+        tag.set_underline(gtk4::pango::Underline::Double);
         tag.set_underline_rgba(Some(&gtk4::gdk::RGBA::new(0.9, 0.2, 0.2, 1.0)));
         table.add(&tag);
     }

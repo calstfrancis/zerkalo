@@ -45,6 +45,9 @@ impl SearchPanel {
         let replace_toggle = ToggleButton::new();
         replace_toggle.set_icon_name("edit-find-replace-symbolic");
         replace_toggle.set_tooltip_text(Some("Show or hide the replace box"));
+        replace_toggle.update_property(&[gtk4::accessible::Property::Label(
+            "Show or hide the replace box",
+        )]);
         replace_toggle.add_css_class("flat");
 
         let entry = Entry::new();
@@ -60,6 +63,7 @@ impl SearchPanel {
         let recent_btn = MenuButton::new();
         recent_btn.set_icon_name("pan-down-symbolic");
         recent_btn.set_tooltip_text(Some("Recent searches"));
+        recent_btn.update_property(&[gtk4::accessible::Property::Label("Recent searches")]);
         recent_btn.add_css_class("flat");
         recent_btn.set_popover(Some(&recent_popover));
 

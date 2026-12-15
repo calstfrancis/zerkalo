@@ -355,6 +355,8 @@ pub(super) fn build_header() -> HeaderWidgets {
     menu_popover.set_child(Some(&menu_popover_box));
     let menu_btn = MenuButton::new();
     menu_btn.set_icon_name("open-menu-symbolic");
+    menu_btn.set_tooltip_text(Some("Main menu"));
+    menu_btn.update_property(&[gtk4::accessible::Property::Label("Main menu")]);
     menu_btn.add_css_class("flat");
     menu_btn.set_popover(Some(&menu_popover));
 

@@ -111,6 +111,16 @@ impl TextLayer {
         ((first, 0), (last, self.runs[last].text.len()))
     }
 
+    /// The text of one page, in reading order, for a screen reader.
+    pub fn page_text(&self, page: usize) -> String {
+        let first = self.runs.iter().position(|r| r.page == page);
+        let last = self.runs.iter().rposition(|r| r.page == page);
+        match (first, last) {
+            (Some(a), Some(b)) => self.text_between((a, 0), (b, self.runs[b].text.len())),
+            _ => String::new(),
+        }
+    }
+
     pub fn everything(&self) -> Option<(Pos, Pos)> {
         let last = self.runs.iter().rposition(|r| !r.text.is_empty())?;
         let first = self.runs.iter().position(|r| !r.text.is_empty())?;
@@ -282,6 +292,17 @@ mod tests {
                 run("New paragraph", 10.0, 60.0),
             ],
         }
+    }
+
+    #[test]
+    fn a_screen_reader_gets_one_page_at_a_time() {
+        let mut l = layer();
+        let mut second = run("On page two", 10.0, 20.0);
+        second.page = 1;
+        l.runs.push(second);
+        assert_eq!(l.page_text(0), "Hello world\nSecond line\n\nNew paragraph");
+        assert_eq!(l.page_text(1), "On page two");
+        assert_eq!(l.page_text(5), "");
     }
 
     #[test]

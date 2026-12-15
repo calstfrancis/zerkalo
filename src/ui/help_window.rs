@@ -324,7 +324,7 @@ fn shortcuts_blocks() -> Vec<Block<'static>> {
         Block::Gap,
         Block::H2("Git & Window"),
         Block::CodeOwned(format!(
-            "{git_sync:<20}Save a version and back up\n{shortcuts_help:<20}Show keyboard shortcuts\nCtrl+R              Refresh file tree\nF6                  Jump to the project files\n{quit:<20}Quit\nCtrl+?              Open this help window\nSidebar button      Toggle left sidebar\nInsert button       Toggle insert snippets panel\nPop-out button      Open preview in a separate window"
+            "{git_sync:<20}Save a version and back up\n{shortcuts_help:<20}Show keyboard shortcuts\nCtrl+R              Refresh file tree\nF6 / Shift+F6       Move between editor, preview, problems and sidebar\n{quit:<20}Quit\nCtrl+?              Open this help window\nSidebar button      Toggle left sidebar\nInsert button       Toggle insert snippets panel\nPop-out button      Open preview in a separate window"
         )),
     ]
 }

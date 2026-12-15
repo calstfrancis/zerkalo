@@ -216,6 +216,26 @@ fn fill(text: &str, kb: &Keybindings) -> String {
     .fold(text.to_string(), |acc, (k, v)| acc.replace(k, v))
 }
 
+/// A shortcut's letter regardless of Caps Lock, Shift or keyboard layout: on a
+/// non-Latin layout the key's Latin letter is taken from the layout's first group.
+pub fn base_key(key: gtk4::gdk::Key, keycode: u32) -> gtk4::gdk::Key {
+    use gtk4::gdk::prelude::DisplayExtManual;
+    if key.to_unicode().is_some_and(|c| c.is_ascii()) {
+        return key.to_lower();
+    }
+    if let Some(display) = gtk4::gdk::Display::default() {
+        if let Some(maps) = display.map_keycode(keycode) {
+            if let Some((_, latin)) = maps
+                .iter()
+                .find(|(_, k)| k.to_unicode().is_some_and(|c| c.is_ascii_alphabetic()))
+            {
+                return latin.to_lower();
+            }
+        }
+    }
+    key
+}
+
 /// Check if a pressed key matches a keybinding string.
 pub fn matches_binding(
     binding: &str,

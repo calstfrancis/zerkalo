@@ -61,38 +61,6 @@ fn flat_icon(icon: &str, tooltip: &str) -> Button {
     b
 }
 
-/// Has a screen reader say `text` (GTK 4.14 and later; older GTK says
-/// nothing). Looked up at run time, since the build supports older GTK.
-fn announce(widget: &impl IsA<gtk4::Accessible>, text: &str) {
-    #[cfg(unix)]
-    {
-        use glib::translate::ToGlibPtr;
-        use std::sync::OnceLock;
-        type Announce = unsafe extern "C" fn(
-            *mut gtk4::ffi::GtkAccessible,
-            *const std::ffi::c_char,
-            std::ffi::c_int,
-        );
-        static ANNOUNCE: OnceLock<Option<Announce>> = OnceLock::new();
-        let f = ANNOUNCE.get_or_init(|| {
-            // SAFETY: dlsym with a NUL-terminated name only looks a symbol up.
-            let p = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"gtk_accessible_announce".as_ptr()) };
-            // SAFETY: when present, the symbol has exactly this C signature
-            // (gtk/gtkaccessible.h, GTK 4.14).
-            (!p.is_null()).then(|| unsafe { std::mem::transmute::<*mut libc::c_void, Announce>(p) })
-        });
-        let (Some(f), Ok(msg)) = (f, std::ffi::CString::new(text)) else {
-            return;
-        };
-        let accessible: &gtk4::Accessible = widget.upcast_ref();
-        // SAFETY: a live GtkAccessible and a valid C string; 1 is
-        // GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM.
-        unsafe { f(accessible.to_glib_none().0, msg.as_ptr(), 1) };
-    }
-    #[cfg(not(unix))]
-    let _ = (widget, text);
-}
-
 impl FindBar {
     pub fn new() -> Self {
         let revealer = Revealer::new();
@@ -381,7 +349,7 @@ impl FindBar {
     pub fn set_result(&self, text: &str, say: bool) {
         self.result_label.set_text(text);
         if say && !text.is_empty() {
-            announce(&self.find_entry, text);
+            super::a11y::announce(&self.find_entry, text);
         }
     }
 

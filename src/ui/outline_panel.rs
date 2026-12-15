@@ -20,9 +20,6 @@ pub struct OutlinePanel {
     on_symbol_insert: InsertCb,
     on_project_mode: ProjectModeCb,
     stack: Stack,
-    outline_btn: ToggleButton,
-    symbols_btn: ToggleButton,
-    files_btn: ToggleButton,
     /// (file_path, line_number) for each outline row — supports single and multi-file.
     row_positions: Rc<RefCell<Vec<(PathBuf, u32)>>>,
     max_depth: Rc<Cell<u32>>,
@@ -58,6 +55,7 @@ impl OutlinePanel {
             outline_btn.set_child(Some(&img));
         }
         outline_btn.set_tooltip_text(Some("Document outline"));
+        outline_btn.update_property(&[gtk4::accessible::Property::Label("Document outline")]);
         outline_btn.set_hexpand(true);
         outline_btn.set_active(true);
 
@@ -68,6 +66,7 @@ impl OutlinePanel {
             symbols_btn.set_child(Some(&img));
         }
         symbols_btn.set_tooltip_text(Some("Insert symbols"));
+        symbols_btn.update_property(&[gtk4::accessible::Property::Label("Insert symbols")]);
         symbols_btn.set_hexpand(true);
         symbols_btn.set_group(Some(&outline_btn));
 
@@ -78,6 +77,7 @@ impl OutlinePanel {
             files_btn.set_child(Some(&img));
         }
         files_btn.set_tooltip_text(Some("Project files"));
+        files_btn.update_property(&[gtk4::accessible::Property::Label("Project files")]);
         files_btn.set_hexpand(true);
         files_btn.set_group(Some(&outline_btn));
 
@@ -165,6 +165,7 @@ impl OutlinePanel {
         project_btn.set_tooltip_text(Some(
             "Show headings and word counts from every file in the project, not just the one you're editing",
         ));
+        project_btn.update_property(&[gtk4::accessible::Property::Label("Whole project outline")]);
 
         let hdr_spacer = GtkBox::new(Orientation::Horizontal, 0);
         hdr_spacer.set_hexpand(true);
@@ -347,9 +348,6 @@ impl OutlinePanel {
             on_symbol_insert,
             on_project_mode,
             stack,
-            outline_btn,
-            symbols_btn,
-            files_btn,
             row_positions,
             max_depth,
             cached_files: Rc::new(RefCell::new(Vec::new())),
@@ -390,14 +388,16 @@ impl OutlinePanel {
         panel
     }
 
-    pub fn set_mode(&self, mode: &str) {
-        self.stack.set_visible_child_name(mode);
-        match mode {
-            "outline" => self.outline_btn.set_active(true),
-            "symbols" => self.symbols_btn.set_active(true),
-            "files" => self.files_btn.set_active(true),
-            _ => {}
-        }
+    /// Whether the sidebar is showing the project's files.
+    pub fn showing_files(&self) -> bool {
+        self.stack.visible_child_name().as_deref() == Some("files")
+    }
+
+    /// Puts keyboard focus in whichever page the sidebar is showing.
+    pub fn focus_page(&self) -> bool {
+        self.stack
+            .visible_child()
+            .is_some_and(|page| page.child_focus(gtk4::DirectionType::TabForward))
     }
 
     pub fn set_project_root(&self, root: PathBuf) {

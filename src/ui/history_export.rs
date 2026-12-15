@@ -107,6 +107,9 @@ pub fn run(
     sidebar_toggle.set_icon_name("sidebar-show-symbolic");
     sidebar_toggle.set_active(true);
     sidebar_toggle.set_tooltip_text(Some("Show or hide the list of versions"));
+    sidebar_toggle.update_property(&[gtk4::accessible::Property::Label(
+        "Show or hide the list of versions",
+    )]);
     header.pack_start(&sidebar_toggle);
 
     let save_menu = gtk4::MenuButton::new();

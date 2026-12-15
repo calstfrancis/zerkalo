@@ -169,6 +169,9 @@ fn show_import_history_dialog_filtered(
     let failed_only_btn = gtk4::ToggleButton::new();
     failed_only_btn.set_icon_name("dialog-warning-symbolic");
     failed_only_btn.set_tooltip_text(Some("Show only failed imports"));
+    failed_only_btn.update_property(&[gtk4::accessible::Property::Label(
+        "Show only failed imports",
+    )]);
     failed_only_btn.add_css_class("flat");
     failed_only_btn.set_active(initial_failed_only);
     header.pack_end(&failed_only_btn);

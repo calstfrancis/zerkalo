@@ -17,24 +17,7 @@
 
 use super::*;
 
-/// A shortcut's letter regardless of Caps Lock, Shift or keyboard layout: on a
-/// non-Latin layout the key's Latin letter is taken from the layout's first group.
-pub(super) fn base_key(key: gtk4::gdk::Key, keycode: u32) -> gtk4::gdk::Key {
-    if key.to_unicode().is_some_and(|c| c.is_ascii()) {
-        return key.to_lower();
-    }
-    if let Some(display) = gtk4::gdk::Display::default() {
-        if let Some(maps) = display.map_keycode(keycode) {
-            if let Some((_, latin)) = maps
-                .iter()
-                .find(|(_, k)| k.to_unicode().is_some_and(|c| c.is_ascii_alphabetic()))
-            {
-                return latin.to_lower();
-            }
-        }
-    }
-    key
-}
+pub(super) use crate::keybindings::base_key;
 
 impl EditorPane {
     #[allow(clippy::too_many_arguments)]

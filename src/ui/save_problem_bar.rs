@@ -69,12 +69,21 @@ impl SaveProblemBar {
     }
 
     pub fn show(&self, problems: &[(PathBuf, String)]) {
+        let was_shown = self.revealer.reveals_child();
         if problems.is_empty() {
             self.revealer.set_reveal_child(false);
+            if was_shown {
+                super::a11y::announce(&self.revealer, "Saved.");
+            }
             return;
         }
-        self.label.set_text(&message(problems));
+        let text = message(problems);
+        self.label.set_text(&text);
         self.revealer.set_reveal_child(true);
+        // The bar is easy to see; a screen reader needs telling.
+        if !was_shown {
+            super::a11y::announce(&self.revealer, &text);
+        }
     }
 
     pub fn set_on_retry(&self, f: impl Fn() + 'static) {
