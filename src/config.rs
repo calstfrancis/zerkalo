@@ -248,6 +248,10 @@ pub struct Config {
     pub simple_mode: bool,
     #[serde(default)]
     pub shown_simple_intro: bool,
+    /// Simple layout: the status bar keeps only the save state, problems,
+    /// word count and goal (☰ → Simple layout).
+    #[serde(default)]
+    pub simple_layout: bool,
     /// Whether the "you're writing plain text with light markup" banner over
     /// the editor has been dismissed. Shown once, the first time a document
     /// is open, for someone who's never seen a non-WYSIWYG editor before.
@@ -585,6 +589,7 @@ impl Default for Config {
             single_window: false,
             simple_mode: true,
             shown_simple_intro: false,
+            simple_layout: false,
             shown_editor_orientation: false,
             setup_done: false,
             history_author: String::new(),

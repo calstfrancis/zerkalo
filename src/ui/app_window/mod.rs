@@ -261,6 +261,7 @@ impl AppWindow {
             file_title_widget,
             gost_menu_slot,
             header,
+            simple_layout_action,
             library_btn,
             menu_btn,
             menu_popover,
@@ -613,6 +614,33 @@ impl AppWindow {
             editor_pane.apply_simple_mode(initial_simple);
             editor_pane.set_on_simple_mode_toggle(move |on| {
                 cfg.borrow_mut().simple_mode = on;
+                let _ = cfg.borrow().save();
+            });
+        }
+
+        // ── Simple layout ───────────────────────────────────────────────────
+        //
+        // The controls are gathered once the window is built, after every
+        // part of it has put its own control in the status bar.
+        {
+            let quieter = crate::ui::simple_layout::Quieter::new();
+            let on = config.simple_layout;
+            simple_layout_action.set_state(&on.to_variant());
+            let bar = editor_pane.status_bar_widget().clone();
+            let keep = editor_pane.simple_layout_keeps();
+            let q = quieter.clone();
+            glib::idle_add_local_once(move || {
+                q.take_children(&bar, &keep);
+                q.set(on);
+            });
+            let cfg = current_config.clone();
+            simple_layout_action.connect_change_state(move |action, state| {
+                let Some(on) = state.and_then(|v| v.get::<bool>()) else {
+                    return;
+                };
+                action.set_state(&on.to_variant());
+                quieter.set(on);
+                cfg.borrow_mut().simple_layout = on;
                 let _ = cfg.borrow().save();
             });
         }

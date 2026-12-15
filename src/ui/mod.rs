@@ -41,6 +41,7 @@ pub mod save_problem_bar;
 pub mod search_panel;
 pub mod settings_dialog;
 pub mod setup_wizard;
+pub mod simple_layout;
 pub mod snapshot_dialog;
 pub mod styles;
 pub mod tab_host;

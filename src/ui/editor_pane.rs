@@ -1242,6 +1242,20 @@ impl EditorPane {
         &self.status_bar
     }
 
+    /// What Simple layout keeps in the status bar: whether the work is saved,
+    /// the language server's word, what Zerkalo found, the word count and the
+    /// goal.
+    pub fn simple_layout_keeps(&self) -> Vec<gtk4::Widget> {
+        let mut keep: Vec<gtk4::Widget> = vec![
+            self.safe_btn.clone().upcast(),
+            self.lsp_status_label.clone().upcast(),
+            self.diag_btn.clone().upcast(),
+            self.goal_ring.clone().upcast(),
+        ];
+        keep.extend(self.word_count_label.parent());
+        keep
+    }
+
     pub fn status_bar_insert_after_goal(&self, w: &impl gtk4::prelude::IsA<gtk4::Widget>) {
         self.status_bar.insert_child_after(w, Some(&self.goal_ring));
     }

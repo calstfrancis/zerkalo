@@ -56,6 +56,8 @@ pub(super) struct HeaderWidgets {
     pub(super) file_title_widget: adw::WindowTitle,
     pub(super) gost_menu_slot: GtkBox,
     pub(super) header: adw::HeaderBar,
+    /// ☰ → Simple layout, a switch whose state is the layout's.
+    pub(super) simple_layout_action: gtk4::gio::SimpleAction,
     pub(super) library_btn: Button,
     pub(super) menu_btn: MenuButton,
     pub(super) menu_popover: Popover,
@@ -354,6 +356,10 @@ pub(super) fn build_header() -> HeaderWidgets {
     // Settings, and the editor's own switches (filled once editor_pane
     // exists — it owns those buttons and their state).
     let settings_section = section(&[entry("settings", &menu_settings_item, None)]);
+    let simple_layout_action =
+        gtk4::gio::SimpleAction::new_stateful("simple-layout", None, &false.to_variant());
+    actions.add_action(&simple_layout_action);
+    settings_section.append(Some("Simple layout"), Some("menu.simple-layout"));
     let editor_switches = gtk4::gio::MenuItem::new(None, None);
     editor_switches.set_attribute_value("custom", Some(&"editor-switches".to_variant()));
     settings_section.append_item(&editor_switches);
@@ -416,6 +422,7 @@ pub(super) fn build_header() -> HeaderWidgets {
     header.set_title_widget(Some(&title_box));
 
     HeaderWidgets {
+        simple_layout_action,
         menus: Menus {
             menu_about_item,
             menu_export_item,
