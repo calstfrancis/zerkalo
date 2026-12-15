@@ -59,9 +59,11 @@ modules:
   - name: git
     buildsystem: simple
     sources:
-      - type: archive
-        url: https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.55.0.tar.xz
-        sha256: 457fdb04dc8728e007d4688695e6912e6f680727920f2a40bf11eacc17505357
+      # From git's own repository by tag: kernel.org's mirror started answering 404
+      # for the 2.55.0 tarball on Dec 15 2026, which stopped the 0.74.0 build.
+      - type: git
+        url: https://github.com/git/git.git
+        tag: v2.55.0
     build-commands:
       # Fail loudly rather than silently producing a git that can't do HTTPS —
       # the Makefile's response to a missing curl-config is to build without
