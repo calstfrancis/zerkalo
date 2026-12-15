@@ -344,7 +344,7 @@ fn hayagriva_to_bibtex(entry: &hayagriva::Entry) -> String {
 
 /// `text` safe inside a BibTeX `{...}` value: the characters TeX treats as
 /// commands (`& % $ # _`) are escaped, and braces are kept balanced.
-fn bibtex_escape(text: &str) -> String {
+pub(crate) fn bibtex_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut depth = 0usize;
     for c in text.chars() {

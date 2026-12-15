@@ -49,6 +49,7 @@ fn read_notes(
     part: &str,
     kind: &str,
     rels: &HashMap<String, String>,
+    unreadable: &mut usize,
 ) -> HashMap<String, Vec<Vec<Inline>>> {
     let mut map = HashMap::new();
     let Some(text) = read_entry(zip, part).and_then(|b| String::from_utf8(b).ok()) else {
@@ -62,12 +63,14 @@ fn read_notes(
         let Some(id) = note.attribute((W, "id")) else {
             continue;
         };
+        let mut fields = Fields::default();
         let paras: Vec<Vec<Inline>> = note
             .children()
             .filter(|c| c.tag_name().name() == "p")
-            .map(|p| paragraph_inlines(p, rels, &none))
+            .map(|p| paragraph_inlines(p, rels, &none, &mut fields))
             .filter(|p| !p.is_empty())
             .collect();
+        *unreadable += fields.unreadable;
         if !paras.is_empty() {
             map.insert(id.to_string(), paras);
         }
@@ -75,11 +78,88 @@ fn read_notes(
     map
 }
 
+/// Where the reader is among Word's fields, which can run across runs and,
+/// for a bibliography, across paragraphs. A field is `fldChar begin`, its
+/// instruction in `instrText`, `fldChar separate`, the text it shows, and
+/// `fldChar end`; fields can nest.
+#[derive(Default)]
+struct Fields {
+    depth: usize,
+    instr: String,
+    in_instr: bool,
+    /// Inside the shown text of a field that was replaced, so it's skipped.
+    hide: bool,
+    /// Citation fields whose data couldn't be read; their text comes in as is.
+    unreadable: usize,
+    cites: usize,
+}
+
+impl Fields {
+    /// Follows a run's field marks. False when the run's text isn't part of
+    /// the document as it comes in.
+    fn run(&mut self, r: roxmltree::Node, out: &mut Vec<Inline>) -> bool {
+        for c in r.children() {
+            match c.tag_name().name() {
+                "fldChar" => match c.attribute((W, "fldCharType")) {
+                    Some("begin") => {
+                        self.depth += 1;
+                        if self.depth == 1 {
+                            self.instr.clear();
+                            self.in_instr = true;
+                        }
+                    }
+                    Some("separate") if self.depth == 1 && self.in_instr => {
+                        self.in_instr = false;
+                        self.open(out);
+                    }
+                    Some("end") => {
+                        if self.depth == 1 {
+                            if self.in_instr {
+                                self.in_instr = false;
+                                self.open(out);
+                            }
+                            self.hide = false;
+                        }
+                        self.depth = self.depth.saturating_sub(1);
+                    }
+                    _ => {}
+                },
+                "instrText" if self.depth == 1 && self.in_instr => {
+                    self.instr.push_str(c.text().unwrap_or(""))
+                }
+                _ => {}
+            }
+        }
+        !self.hide && !self.in_instr
+    }
+
+    /// The instruction is complete: a citation takes the place of the text the
+    /// field shows, and a bibliography's text is left out, since Typst writes it.
+    fn open(&mut self, out: &mut Vec<Inline>) {
+        let instr = std::mem::take(&mut self.instr);
+        self.apply(&instr, out);
+    }
+
+    fn apply(&mut self, instr: &str, out: &mut Vec<Inline>) {
+        match super::zotero::classify(instr) {
+            super::zotero::Field::Citation(items) => {
+                out.push(Inline::Cite(items));
+                self.cites += 1;
+                self.hide = true;
+            }
+            super::zotero::Field::Bibliography => self.hide = true,
+            super::zotero::Field::Unreadable => self.unreadable += 1,
+            super::zotero::Field::Other => {}
+        }
+    }
+}
+
 /// Collects the inline runs of one `<w:p>`.
 fn paragraph_inlines(
     p: roxmltree::Node,
     rels: &HashMap<String, String>,
     notes: &Notes,
+    fields: &mut Fields,
 ) -> Vec<Inline> {
     let mut out: Vec<Inline> = Vec::new();
 
@@ -87,10 +167,26 @@ fn paragraph_inlines(
         match node.tag_name().name() {
             "r" if !matches!(
                 node.parent().map(|n| n.tag_name().name()),
-                Some("hyperlink") | Some("ins") | Some("del")
+                Some("hyperlink") | Some("ins") | Some("del") | Some("fldSimple")
             ) =>
             {
-                push_run(node, notes, &mut out);
+                if fields.run(node, &mut out) {
+                    push_run(node, notes, &mut out);
+                }
+            }
+            // A field written in one piece; its runs are the text it shows.
+            "fldSimple" => {
+                let hide_before = fields.hide;
+                if !hide_before {
+                    fields.apply(node.attribute((W, "instr")).unwrap_or(""), &mut out);
+                }
+                let replaced = fields.hide && !hide_before;
+                fields.hide = hide_before;
+                if !replaced && !fields.hide {
+                    for r in node.children().filter(|c| c.tag_name().name() == "r") {
+                        push_run(r, notes, &mut out);
+                    }
+                }
             }
             // <w:ins>/<w:del> wrap the runs of an inserted or deleted span.
             // Only their direct <w:r> children are gathered here — the same
@@ -105,7 +201,9 @@ fn paragraph_inlines(
                 };
                 let mut body = Vec::new();
                 for r in node.children().filter(|c| c.tag_name().name() == "r") {
-                    push_run(r, notes, &mut body);
+                    if fields.run(r, &mut body) {
+                        push_run(r, notes, &mut body);
+                    }
                 }
                 if !body.is_empty() {
                     out.push(Inline::Tracked { kind, body });
@@ -121,7 +219,9 @@ fn paragraph_inlines(
                     .cloned();
                 let mut body = Vec::new();
                 for r in node.descendants().filter(|n| n.tag_name().name() == "r") {
-                    push_run(r, notes, &mut body);
+                    if fields.run(r, &mut body) {
+                        push_run(r, notes, &mut body);
+                    }
                 }
                 if body.is_empty() {
                     continue;
@@ -226,10 +326,27 @@ pub fn read(path: &Path) -> Result<Imported, String> {
     })?;
 
     let rels = read_relationships(&mut zip);
+    let mut unreadable = 0;
     let notes_in = Notes {
-        footnotes: read_notes(&mut zip, "word/footnotes.xml", "footnote", &rels),
-        endnotes: read_notes(&mut zip, "word/endnotes.xml", "endnote", &rels),
+        footnotes: read_notes(
+            &mut zip,
+            "word/footnotes.xml",
+            "footnote",
+            &rels,
+            &mut unreadable,
+        ),
+        endnotes: read_notes(
+            &mut zip,
+            "word/endnotes.xml",
+            "endnote",
+            &rels,
+            &mut unreadable,
+        ),
     };
+    let cite_prefs = read_entry(&mut zip, "docProps/custom.xml")
+        .and_then(|b| String::from_utf8(b).ok())
+        .and_then(|x| super::zotero::prefs(&x));
+    let mut fields = Fields::default();
 
     let bytes = read_entry(&mut zip, "word/document.xml").ok_or_else(|| {
         "This .docx has no document body (word/document.xml is missing).".to_string()
@@ -268,7 +385,7 @@ pub fn read(path: &Path) -> Result<Imported, String> {
                     .map(|p| p.children().any(|c| c.tag_name().name() == "numPr"))
                     .unwrap_or(false);
 
-                let inlines = paragraph_inlines(node, &rels, &notes_in);
+                let inlines = paragraph_inlines(node, &rels, &notes_in, &mut fields);
 
                 // An image anchored in this paragraph.
                 let image_rel = node
@@ -332,7 +449,7 @@ pub fn read(path: &Path) -> Result<Imported, String> {
                     for tc in tr.children().filter(|c| c.tag_name().name() == "tc") {
                         let mut cell: Vec<Inline> = Vec::new();
                         for p in tc.children().filter(|c| c.tag_name().name() == "p") {
-                            cell.extend(paragraph_inlines(p, &rels, &notes_in));
+                            cell.extend(paragraph_inlines(p, &rels, &notes_in, &mut fields));
                         }
                         cells.push(cell);
                     }
@@ -361,7 +478,29 @@ pub fn read(path: &Path) -> Result<Imported, String> {
             lower.push_str(&t.to_lowercase());
         }
     }
-    if lower.contains("zotero") || lower.contains("mendeley") || lower.contains("addin en.cite") {
+    unreadable += fields.unreadable;
+    let cites = fields.cites
+        + notes_in
+            .footnotes
+            .values()
+            .chain(notes_in.endnotes.values())
+            .flatten()
+            .flatten()
+            .filter(|i| matches!(i, Inline::Cite(_)))
+            .count();
+    if unreadable > 0 {
+        notes.push(format!(
+            "{unreadable} citation{} from a reference manager couldn't be read, so {} came in \
+             as plain text. Replace {} from the Citations panel.",
+            if unreadable == 1 { "" } else { "s" },
+            if unreadable == 1 { "it" } else { "they" },
+            if unreadable == 1 { "it" } else { "them" },
+        ));
+    } else if cites == 0
+        && (lower.contains("zotero")
+            || lower.contains("mendeley")
+            || lower.contains("addin en.cite"))
+    {
         notes.push(
             "This document's citations come from a reference manager. Their text came in \
              as it reads, but not as citations Zerkalo can update: replace them from the \
@@ -379,6 +518,7 @@ pub fn read(path: &Path) -> Result<Imported, String> {
         media,
         notes,
         tracked_changes,
+        cite_prefs,
     })
 }
 
@@ -654,6 +794,56 @@ mod tests {
         );
         assert!(doc.notes.is_empty(), "{:?}", doc.notes);
         crate::doc_import::tests::assert_compiles(&out);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_zotero_field_split_across_runs_becomes_a_citation_and_its_bibliography_drops_out() {
+        let json = r#"{"citationID":"x","properties":{"plainCitation":"(Hays 1989, 5)"},"citationItems":[{"id":3,"itemData":{"type":"book","title":"Echoes of Scripture","author":[{"family":"Hays","given":"Richard B."}],"issued":{"date-parts":[[1989]]}},"locator":"5","label":"page"}]}"#
+            .replace('"', "&quot;");
+        // Word splits an instruction wherever it likes; here, mid-JSON.
+        let (a, b) = json.split_at(json.find("itemData").unwrap());
+        let doc = wrap(&format!(
+            r#"<w:p><w:r><w:t xml:space="preserve">Paul hears Isaiah </w:t></w:r>
+               <w:r><w:fldChar w:fldCharType="begin"/></w:r>
+               <w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_ITEM CSL_CITATION {a}</w:instrText></w:r>
+               <w:r><w:instrText>{b}</w:instrText></w:r>
+               <w:r><w:fldChar w:fldCharType="separate"/></w:r>
+               <w:r><w:t>(Hays 1989, 5)</w:t></w:r>
+               <w:r><w:fldChar w:fldCharType="end"/></w:r>
+               <w:r><w:t>. Then a page field: </w:t></w:r>
+               <w:r><w:fldChar w:fldCharType="begin"/></w:r>
+               <w:r><w:instrText> PAGE </w:instrText></w:r>
+               <w:r><w:fldChar w:fldCharType="separate"/></w:r>
+               <w:r><w:t>3</w:t></w:r>
+               <w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>
+               <w:p><w:r><w:t>Bibliography</w:t></w:r></w:p>
+               <w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>
+               <w:r><w:instrText>ADDIN ZOTERO_BIBL {{&quot;uncited&quot;:[]}} CSL_BIBLIOGRAPHY</w:instrText></w:r>
+               <w:r><w:fldChar w:fldCharType="separate"/></w:r>
+               <w:r><w:t>Hays, Richard B. 1989. Echoes.</w:t></w:r></w:p>
+               <w:p><w:r><w:t>Second entry.</w:t></w:r>
+               <w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>
+               <w:p><w:r><w:t>After.</w:t></w:r></w:p>"#
+        ));
+        let path = make_docx(&doc);
+        let mut doc = read(&path).expect("should read");
+        assert!(doc.notes.is_empty(), "{:?}", doc.notes);
+        let prepared = super::super::zotero::prepare(&mut doc, None).expect("a citation");
+        assert_eq!(prepared.resolved.added, vec!["hays1989".to_string()]);
+        let out = crate::doc_import::to_typst(&doc);
+        assert!(
+            out.contains("Paul hears Isaiah @hays1989[5]. Then a page field: 3"),
+            "{out}"
+        );
+        assert!(
+            !out.contains("Second entry") && !out.contains("Echoes"),
+            "{out}"
+        );
+        assert!(
+            out.contains("Bibliography") && out.contains("After."),
+            "{out}"
+        );
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

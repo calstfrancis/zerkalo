@@ -291,6 +291,7 @@ pub fn read(text: &str) -> Imported {
         media: Vec::new(),
         notes: b.notes,
         tracked_changes: Vec::new(),
+        cite_prefs: None,
     }
 }
 

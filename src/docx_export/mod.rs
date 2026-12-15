@@ -432,6 +432,59 @@ More text.
     }
 
     #[test]
+    fn citations_come_back_as_citations_when_the_word_file_is_imported() {
+        let author_date =
+            "Claim @a[p. 12] and more @a @b.\n\n#bibliography(\"refs.bib\", style: \"chicago-author-date\")\n";
+        for (tag, doc, style) in [
+            ("zotero_back_notes", DOC, "chicago-notes"),
+            ("zotero_back_ad", author_date, "chicago-author-date"),
+        ] {
+            let path = project(tag, doc);
+            let out = export(
+                &path,
+                &HashMap::new(),
+                &HashMap::new(),
+                None,
+                Target::Submission,
+            )
+            .unwrap();
+            let docx = path.with_file_name("back.docx");
+            std::fs::write(&docx, &out.bytes).unwrap();
+            let mut imported = crate::doc_import::docx::read(&docx).unwrap();
+            let lib = crate::word_cites::read_library(&path.with_file_name("refs.bib")).unwrap();
+            let prepared = crate::doc_import::zotero::prepare(&mut imported, Some(&lib))
+                .expect("the citations should be found");
+            assert!(prepared.resolved.added.is_empty(), "{prepared:?}");
+            assert_eq!(prepared.style.as_deref(), Some(style));
+            let body = crate::doc_import::to_typst(&imported);
+            // Typst writes the bibliography, so Word's copy of it stays out.
+            assert!(!body.contains("Alpha, Ann"), "{body}");
+            if style == "chicago-notes" {
+                // The citations' notes are Typst's to make again; the
+                // writer's own note stays a note.
+                assert!(body.contains("Text@a with a note#footnote["), "{body}");
+                assert!(body.contains("note.] and@b."), "{body}");
+            } else {
+                assert!(body.contains("Claim @a[p. 12] and more @a @b."), "{body}");
+            }
+            let back = path.with_file_name("back.typ");
+            std::fs::write(
+                &back,
+                format!("{body}\n#bibliography(\"refs.bib\", style: \"{style}\")\n"),
+            )
+            .unwrap();
+            let pdf = crate::compiler::compile_to_pdf_bytes(
+                &back,
+                &HashMap::new(),
+                &HashMap::new(),
+                None,
+            );
+            assert!(pdf.is_ok(), "{body}\n{:?}", pdf.err());
+            let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        }
+    }
+
+    #[test]
     fn only_the_file_to_hand_in_has_zotero_fields() {
         let path = project("zotero_indesign", DOC);
         let out = export(

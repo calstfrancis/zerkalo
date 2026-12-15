@@ -12,6 +12,7 @@
 pub mod docx;
 pub mod markdown;
 pub mod odt;
+pub mod zotero;
 
 use std::path::Path;
 
@@ -93,6 +94,8 @@ pub enum Inline {
     },
     /// A footnote (or endnote) at this point, as its paragraphs.
     Footnote(Vec<Vec<Inline>>),
+    /// A citation a reference manager wrote, with one or more sources.
+    Cite(Vec<zotero::CiteItem>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -134,6 +137,8 @@ pub struct Imported {
     /// rendered Typst output to anchor a [`crate::comments::Suggestion`].
     /// Only DOCX populates this today; ODT/Markdown default to empty.
     pub tracked_changes: Vec<TrackedChange>,
+    /// The citation style Zotero kept in a Word file, when it kept one.
+    pub cite_prefs: Option<zotero::DocPrefs>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -200,7 +205,7 @@ fn collect_tracked_in_inlines(inlines: &[Inline], out: &mut Vec<TrackedChange>) 
                     collect_tracked_in_inlines(p, out);
                 }
             }
-            Inline::Text(_) | Inline::Code(_) | Inline::Break => {}
+            Inline::Text(_) | Inline::Code(_) | Inline::Break | Inline::Cite(_) => {}
         }
     }
 }
@@ -218,6 +223,7 @@ fn flatten_inline_plain(inlines: &[Inline], out: &mut String) {
                     flatten_inline_plain(p, out);
                 }
             }
+            Inline::Cite(_) => {}
         }
     }
 }
@@ -258,9 +264,72 @@ pub(crate) fn escape_text(s: &str) -> String {
     out
 }
 
+/// Writes a citation as `@key` or `@key[supplement]`, falling back to
+/// `#cite(...)` where the shorthand can't say it: a year-only citation, a key
+/// Typst's `@` can't spell, or text straight after that would run into the key.
+fn emit_cite(items: &[zotero::CiteItem], next: &str, out: &mut String) {
+    let label_safe = |k: &str| {
+        k.chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ':' | '.'))
+            && !k.ends_with(['.', ':'])
+            && k.chars().next().is_some_and(char::is_alphanumeric)
+    };
+    let joins = |s: &str| {
+        let mut cs = s.chars();
+        match cs.next() {
+            Some(c) if c.is_alphanumeric() || matches!(c, '_' | '-') => true,
+            Some('.' | ':') => cs
+                .next()
+                .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-')),
+            _ => false,
+        }
+    };
+    for (i, item) in items.iter().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        let after = if i + 1 == items.len() { next } else { " " };
+        let supplement = item.supplement.as_deref().map(escape_text);
+        let shorthand =
+            !item.year_only && label_safe(&item.key) && (supplement.is_some() || !joins(after));
+        if shorthand {
+            out.push('@');
+            out.push_str(&item.key);
+            if let Some(s) = supplement {
+                out.push_str(&format!("[{s}]"));
+            }
+            continue;
+        }
+        let target = if label_safe(&item.key) {
+            format!("<{}>", item.key)
+        } else {
+            format!("label(\"{}\")", crate::typst_text::string_body(&item.key))
+        };
+        out.push_str(&format!("#cite({target}"));
+        if item.year_only {
+            out.push_str(", form: \"year\"");
+        }
+        if let Some(s) = supplement {
+            out.push_str(&format!(", supplement: [{s}]"));
+        }
+        out.push(')');
+        // `#cite(...)` would run on into `(…)` or `.word` after it.
+        if after.starts_with(['(', '.']) {
+            out.push(';');
+        }
+    }
+}
+
 fn emit_inlines(items: &[Inline], out: &mut String) {
-    for item in items {
+    for (n, item) in items.iter().enumerate() {
         match item {
+            Inline::Cite(cite) => {
+                let next = match items.get(n + 1) {
+                    Some(Inline::Text(t)) => t.as_str(),
+                    _ => "",
+                };
+                emit_cite(cite, next, out);
+            }
             Inline::Text(t) => out.push_str(&escape_text(t)),
             Inline::Bold(inner) => {
                 out.push('*');

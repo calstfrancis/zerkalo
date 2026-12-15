@@ -202,6 +202,7 @@ pub fn read(path: &Path) -> Result<Imported, String> {
         media,
         notes,
         tracked_changes: Vec::new(),
+        cite_prefs: None,
     })
 }
 

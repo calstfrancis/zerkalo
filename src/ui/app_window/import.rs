@@ -1052,6 +1052,7 @@ fn show_import_preview_dialog(
         let dest_row_c = dest_row.clone();
         let processed_c = processed.clone();
         let tracked_changes_c = tracked_changes.clone();
+        let stem_c = stem.clone();
         import_btn.connect_clicked(move |_| {
             let final_dir = if dest_row_c.selected() == 0 {
                 work_dir.clone()
@@ -1059,6 +1060,26 @@ fn show_import_preview_dialog(
                 input_dir_c.clone()
             };
             let final_path = unique_typ_path(final_dir.join(&out_name_c));
+
+            // Sources from the file's citations that the bibliography didn't
+            // have go beside the document, never over a file already there.
+            let staged_sources = staging_c.join(format!("{stem_c}-sources.bib"));
+            let mut sources_dst = None;
+            let mut processed_c = processed_c.clone();
+            if staged_sources.is_file() {
+                let mut dst = final_dir.join(format!("{stem_c}-sources.bib"));
+                let mut n = 2;
+                while dst.exists() {
+                    dst = final_dir.join(format!("{stem_c}-sources-{n}.bib"));
+                    n += 1;
+                }
+                if n > 2 {
+                    let name = dst.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+                    processed_c = processed_c
+                        .replace(&format!("\"{stem_c}-sources.bib\""), &format!("\"{name}\""));
+                }
+                sources_dst = Some(dst);
+            }
 
             // First write anything into the destination the user chose. A
             // failure here is reported rather than swallowed — writing to a
@@ -1074,6 +1095,17 @@ fn show_import_preview_dialog(
                     ),
                 );
                 return;
+            }
+
+            if let Some(dst) = &sources_dst {
+                if let Err(e) = std::fs::copy(&staged_sources, dst) {
+                    let t = adw::Toast::new(&format!(
+                        "The document was saved, but the sources from its citations weren't — {}.",
+                        crate::error::io_reason(&e)
+                    ));
+                    t.set_timeout(6);
+                    toast_overlay_c.say(t);
+                }
             }
 
             let staged_media = staging_c.join(&media_name_c);
@@ -1357,7 +1389,7 @@ fn run_native_import(
         .to_string();
     let media_name = format!("{stem}_media");
 
-    let imported = match crate::doc_import::import(&input_path) {
+    let mut imported = match crate::doc_import::import(&input_path) {
         Some(Ok(doc)) => doc,
         Some(Err(e)) => {
             show_alert(window, "Couldn't bring that file in", &e);
@@ -1394,13 +1426,27 @@ fn run_native_import(
         }
     }
 
-    let body = crate::doc_import::to_typst(&imported);
     let bib_path = cfg.borrow().bib_path.clone();
-    // Reuses the pandoc path's post-processing so both routes produce a
-    // document with the same template markers and bibliography handling.
-    let processed = post_process_latex_import(&body, bib_path.as_deref());
+    // Citations a reference manager left in a Word file come back as
+    // citations, keyed to the person's own bibliography where it has them.
+    let library = bib_path
+        .as_deref()
+        .and_then(|p| crate::word_cites::read_library(&crate::bibliography::bib_target_path(p)));
+    let cites = crate::doc_import::zotero::prepare(&mut imported, library.as_ref());
+    let sources_name = format!("{stem}-sources.bib");
+
+    let body = crate::doc_import::to_typst(&imported);
+    let processed =
+        assemble_native_import(body, cites.as_ref(), bib_path.as_deref(), &sources_name);
+    if let Some(c) = cites.as_ref().filter(|c| !c.resolved.added.is_empty()) {
+        let _ = std::fs::write(staging.join(&sources_name), &c.resolved.bib);
+    }
     // Image paths are already relative to the document, so nothing to rewrite.
-    let notes = imported.notes.join("\n");
+    let mut notes = imported.notes.clone();
+    if let Some(c) = &cites {
+        notes.extend(c.notes(&sources_name));
+    }
+    let notes = notes.join("\n");
     let tracked_changes = imported.tracked_changes;
 
     show_import_preview_dialog(
@@ -1417,6 +1463,43 @@ fn run_native_import(
         work_dir.to_path_buf(),
         notes,
     );
+}
+
+/// The finished document for an in-process import: the pandoc route's
+/// post-processing, plus the bibliography a Word file's citations need, in the
+/// style the file used, reading the person's own bibliography and, where it
+/// didn't have every source, `sources_name` beside the document.
+fn assemble_native_import(
+    mut body: String,
+    cites: Option<&crate::doc_import::zotero::Prepared>,
+    bib_path: Option<&std::path::Path>,
+    sources_name: &str,
+) -> String {
+    if let Some(c) = cites {
+        if c.style.is_some() || !c.resolved.added.is_empty() {
+            body.push_str(&format!(
+                "\n#bibliography(\"{sources_name}\", style: \"{}\")\n",
+                c.style.as_deref().unwrap_or("chicago-author-date")
+            ));
+        }
+    }
+    // Reuses the pandoc path's post-processing so both routes produce a
+    // document with the same template markers and bibliography handling.
+    let mut processed = post_process_latex_import(&body, bib_path);
+    if cites.is_some_and(|c| !c.resolved.added.is_empty()) {
+        if let Some(bp) = bib_path {
+            // Their own bibliography and the sources it didn't have, together.
+            let target = crate::bibliography::bib_target_path(bp)
+                .display()
+                .to_string();
+            processed = processed.replacen(
+                &format!("#bibliography(\"{target}\""),
+                &format!("#bibliography((\"{target}\", \"{sources_name}\")"),
+                1,
+            );
+        }
+    }
+    processed
 }
 
 /// Spawns pandoc for a single input file and wires up progress/cancel/result
@@ -2808,9 +2891,9 @@ fn post_process_pdf_import(text: &str, title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        describe_pandoc_failure, format_pdf_body, parse_pandoc_version, post_process_latex_import,
-        record_tracked_changes_as_suggestions, rewrite_media_paths, scan_files_recursive,
-        summarize_import_content, unique_typ_path,
+        assemble_native_import, describe_pandoc_failure, format_pdf_body, parse_pandoc_version,
+        post_process_latex_import, record_tracked_changes_as_suggestions, rewrite_media_paths,
+        scan_files_recursive, summarize_import_content, unique_typ_path,
     };
     use crate::comments::{CommentThread, SuggestionKind, SuggestionStatus};
     use crate::doc_import::TrackedChange;
@@ -2870,6 +2953,51 @@ mod tests {
     }
 
     // ── document import helpers ───────────────────────────────────────────────
+
+    #[test]
+    fn a_word_files_citations_get_their_style_and_their_new_sources() {
+        use crate::doc_import::zotero::{Prepared, Resolved};
+        let cites = |added: Vec<String>| Prepared {
+            resolved: Resolved {
+                citations: 1,
+                added,
+                ..Default::default()
+            },
+            style: Some("chicago-notes".into()),
+        };
+        let body = "Text @a.\n".to_string();
+        let lib = std::path::Path::new("/home/me/refs.bib");
+
+        let out = assemble_native_import(
+            body.clone(),
+            Some(&cites(vec![])),
+            Some(lib),
+            "x-sources.bib",
+        );
+        assert!(
+            out.contains("#bibliography(\"/home/me/refs.bib\", style: \"chicago-notes\")"),
+            "{out}"
+        );
+
+        let out = assemble_native_import(
+            body.clone(),
+            Some(&cites(vec!["a".into()])),
+            Some(lib),
+            "x-sources.bib",
+        );
+        assert!(
+            out.contains("#bibliography((\"/home/me/refs.bib\", \"x-sources.bib\"), style: \"chicago-notes\")"),
+            "{out}"
+        );
+
+        let out =
+            assemble_native_import(body, Some(&cites(vec!["a".into()])), None, "x-sources.bib");
+        assert!(
+            out.lines()
+                .any(|l| l == "#bibliography(\"x-sources.bib\", style: \"chicago-notes\")"),
+            "{out}"
+        );
+    }
 
     #[test]
     fn unique_typ_path_passes_through_when_free() {
