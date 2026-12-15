@@ -14,6 +14,10 @@
 #   1. Verify the version you pass matches what's in Cargo.toml (sanity check)
 #   2. Push main and the version tag to GitHub
 #
+# Not needed any more for a normal release: pushing the version bump (Cargo.toml) to main
+# makes release-flatpak.yml tag the commit, publish the flatpak and create the GitHub
+# Release by itself. This script still works.
+#
 # Pushing the tag is what triggers .github/workflows/release-flatpak.yml, which does
 # everything this script used to do locally: build the flatpak, export it into the public
 # repo, GPG-sign it, and push. Watch it at:

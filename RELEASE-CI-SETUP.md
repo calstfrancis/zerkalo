@@ -67,3 +67,11 @@ want the rest of the suite on this too.
 ## Releasing without a computer
 
 Once a version is merged to `main` (Cargo.toml, CHANGELOG, metainfo and `RELEASE.md` already bumped, CI green), open **Actions → Release flatpak → Run workflow**, leave the branch as `main`, type the version (e.g. `0.41.1`) and run it — from any browser or phone. It checks CI is green for that commit, builds, signs and publishes the flatpak, then creates the `vX.Y.Z` tag and GitHub Release. No local git or tag push is needed (pushing a tag still works as before).
+
+## Releasing on a version bump
+
+Pushing the release commit (the version bump in `Cargo.toml`, with CHANGELOG, metainfo and
+`RELEASE.md` already updated) to `main` is the release. `release-flatpak.yml` tags that commit
+`vX.Y.Z` itself when the tag doesn't exist yet, waits for CI, builds and publishes the flatpak,
+then creates the GitHub Release. Nothing needs pushing by hand, so only bump the version on
+`main` when Cal has said to release. Pushing a tag by hand (`publish-flatpak.sh`) still works.

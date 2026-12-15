@@ -1,7 +1,8 @@
 name: Release flatpak
 
-# Triggers on the same tag pattern release.yml (the GitHub Release workflow) uses, plus a
-# manual dispatch ("Run workflow" in the Actions tab, from any browser or phone, with the
+# Triggers when a version bump lands on main (the tag job below then tags that commit and
+# this run publishes it, so releasing needs nothing pushed by hand), on the same tag
+# pattern release.yml (the GitHub Release workflow) uses, plus a manual dispatch ("Run workflow" in the Actions tab, from any browser or phone, with the
 # version to publish) that needs no local git at all: it builds and publishes the flatpak
 # from the chosen branch (main), then creates the vX.Y.Z tag and GitHub Release itself.
 # Requires two repo secrets that only Cal can set up (see zerkalo/RELEASE-CI-SETUP.md):
@@ -9,6 +10,11 @@ name: Release flatpak
 #   FLATPAK_REPO_TOKEN      — a token with push access to calstfrancis/flatpak
 on:
   push:
+    branches:
+      - main
+    paths:
+      - Cargo.toml
+      - .github/workflows/release-flatpak.yml
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
@@ -17,8 +23,57 @@ on:
         description: "Version to publish (must match Cargo.toml, e.g. 0.24.5)"
         required: true
 
+permissions:
+  contents: read
+  checks: read
+
 jobs:
+  # A release commit on main bumps Cargo.toml. If its version has no tag yet, tag that
+  # commit here, so a release needs nothing pushed by hand. A tag pushed with the workflow
+  # token starts no other run (neither this workflow nor release.yml), so publish-flatpak
+  # runs in this one and creates the GitHub Release itself. Same job as Pereplyot's.
+  tag-version-bump:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.tag.outputs.publish }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: tag
+        run: |
+          set -euo pipefail
+          VERSION=$(grep '^version' Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Version $VERSION is not a release version, nothing to tag."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          TAG="v$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG already exists, nothing to tag."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a -m "$TAG" "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          echo "Tagged $GITHUB_SHA as $TAG"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
   publish-flatpak:
+    needs: tag-version-bump
+    if: >-
+      !cancelled() && !failure() &&
+      (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' ||
+       needs.tag-version-bump.outputs.publish == 'true')
     runs-on: ubuntu-24.04
     # Generous headroom: up to 15 min just waiting on ci.yml (see the polling loop below),
     # plus the actual build (a couple minutes locally with warm caches, longer cold on a
@@ -26,7 +81,7 @@ jobs:
     # default.
     timeout-minutes: 45
     permissions:
-      contents: write   # the manual-run path creates the tag and GitHub Release
+      contents: write   # manual and auto-tagged runs create the GitHub Release
       checks: read      # the CI gate below reads check-runs
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +127,7 @@ jobs:
       - name: Verify version matches Cargo.toml
         run: |
           set -euo pipefail
-          VERSION="${{ github.event.inputs.version || '' }}"
+          VERSION="${{ github.event.inputs.version || needs.tag-version-bump.outputs.version || '' }}"
           if [[ -z "$VERSION" ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           fi
@@ -276,4 +331,20 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" --target "$GITHUB_SHA" \
+            --title "Zerkalo $TAG" --notes-file RELEASE.md screenshots/*.png
+
+      # The tag job's tag was pushed with the workflow token, which doesn't start release.yml,
+      # so create the GitHub Release here, once the flatpak is safely published.
+      - name: Create the GitHub Release (auto-tagged runs)
+        if: needs.tag-version-bump.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — leaving it alone."
+            exit 0
+          fi
+          gh release create "$TAG" --verify-tag \
             --title "Zerkalo $TAG" --notes-file RELEASE.md screenshots/*.png
