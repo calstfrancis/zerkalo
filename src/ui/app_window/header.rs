@@ -1,6 +1,7 @@
 //! Header bar construction: the title/open dropdown, the primary buttons, and
 //! the hamburger popover. Split out of `AppWindow::new`.
 
+use crate::i18n::tr;
 use gtk4::prelude::*;
 use gtk4::{Align, Box as GtkBox, Button, Label, MenuButton, Orientation, Popover, ToggleButton};
 use libadwaita as adw;
@@ -82,9 +83,11 @@ pub(super) fn build_header() -> HeaderWidgets {
 
     // Start: sidebar toggle + insert panel toggle (flat, left side)
     let sidebar_btn = Button::from_icon_name("sidebar-show-symbolic");
-    sidebar_btn.set_tooltip_text(Some("Show or hide the sidebar"));
+    sidebar_btn.set_tooltip_text(Some(&tr("header-sidebar-tooltip")));
     sidebar_btn.add_css_class("flat");
-    sidebar_btn.update_property(&[gtk4::accessible::Property::Label("Sidebar")]);
+    sidebar_btn.update_property(&[gtk4::accessible::Property::Label(&tr(
+        "header-sidebar-name",
+    ))]);
     header.pack_start(&sidebar_btn);
 
     // Every new document now lives in the Zerkalo folder, so the Library is
@@ -93,11 +96,11 @@ pub(super) fn build_header() -> HeaderWidgets {
     library_btn.set_child(Some(
         &adw::ButtonContent::builder()
             .icon_name("folder-documents-symbolic")
-            .label("Library")
+            .label(tr("header-library"))
             .build(),
     ));
     library_btn.add_css_class("flat");
-    library_btn.set_tooltip_text(Some("All your documents (Ctrl+L)"));
+    library_btn.set_tooltip_text(Some(&tr("header-library-tooltip")));
     header.pack_start(&library_btn);
 
     // Style switcher dropdown — placed in header start, beside the title
@@ -110,7 +113,7 @@ pub(super) fn build_header() -> HeaderWidgets {
     style_box.set_margin_bottom(4);
     let style_popover = Popover::new();
     style_popover.set_child(Some(&style_box));
-    let style_btn = Button::with_label("Style");
+    let style_btn = Button::with_label(&tr("header-style"));
     style_btn.add_css_class("flat");
     style_btn.add_css_class("caption");
     style_btn.set_tooltip_text(Some(
@@ -140,21 +143,19 @@ pub(super) fn build_header() -> HeaderWidgets {
     // Wire style buttons after editor_pane is available (done below)
 
     // ── Compilation profile toggle (status bar) ──────────────────────────
-    let draft_label = gtk4::Label::new(Some("Final"));
+    let draft_label = gtk4::Label::new(Some(&tr("header-final")));
     draft_label.add_css_class("caption");
     let draft_toggle = ToggleButton::new();
     draft_toggle.set_child(Some(&draft_label));
     draft_toggle.add_css_class("flat");
-    draft_toggle.set_tooltip_text(Some(
-        "Switch the preview between draft (fast) and final (full quality)",
-    ));
+    draft_toggle.set_tooltip_text(Some(&tr("header-draft-tooltip")));
 
     // ── Primary header buttons (packed together at end of section) ────────
-    let preview_label = Label::new(Some("Preview"));
+    let preview_label = Label::new(Some(&tr("header-preview")));
     preview_label.set_use_markup(true);
     let compile_btn = Button::new();
     compile_btn.set_child(Some(&preview_label));
-    compile_btn.set_tooltip_text(Some("Show or hide the preview"));
+    compile_btn.set_tooltip_text(Some(&tr("header-preview-tooltip")));
     compile_btn.add_css_class("flat");
 
     let recompile_header_btn = Button::from_icon_name("view-refresh-symbolic");
@@ -162,8 +163,9 @@ pub(super) fn build_header() -> HeaderWidgets {
         "Update the preview ({compile})",
     )));
     recompile_header_btn.add_css_class("flat");
-    recompile_header_btn
-        .update_property(&[gtk4::accessible::Property::Label("Update the preview")]);
+    recompile_header_btn.update_property(&[gtk4::accessible::Property::Label(&tr(
+        "header-update-preview-name",
+    ))]);
 
     // A plain icon button gives no sign that there's anything waiting to be
     // backed up, so a small dot is overlaid on the icon and toggled between
@@ -191,9 +193,7 @@ pub(super) fn build_header() -> HeaderWidgets {
         "Save a version and back it up ({git_sync})",
     )));
     sync_btn.add_css_class("flat");
-    sync_btn.update_property(&[gtk4::accessible::Property::Label(
-        "Save a version and back it up",
-    )]);
+    sync_btn.update_property(&[gtk4::accessible::Property::Label(&tr("header-backup-name"))]);
 
     // No separate plain-Save icon in the header: with Sync (which saves
     // everything first, then backs it up) standing right beside it, that
@@ -214,9 +214,10 @@ pub(super) fn build_header() -> HeaderWidgets {
     // Connected further down, alongside the hamburger's Print item — the
     // panes it needs don't exist yet at this point.
     let print_header_btn = Button::from_icon_name("printer-symbolic");
-    print_header_btn.set_tooltip_text(Some("Print (Ctrl+P)"));
+    print_header_btn.set_tooltip_text(Some(&tr("header-print-tooltip")));
     print_header_btn.add_css_class("flat");
-    print_header_btn.update_property(&[gtk4::accessible::Property::Label("Print the document")]);
+    print_header_btn
+        .update_property(&[gtk4::accessible::Property::Label(&tr("header-print-name"))]);
 
     // ── Hamburger menu items (using make_menu_item for left+shortcut layout) ──
     let HamburgerItems {
@@ -324,7 +325,7 @@ pub(super) fn build_header() -> HeaderWidgets {
     ]);
     model.append_section(None, &{
         let m = gtk4::gio::Menu::new();
-        m.append_submenu(Some("Document tools"), &document_tools);
+        m.append_submenu(Some(&tr("menu-document-tools")), &document_tools);
         m
     });
     // Save and versions.
@@ -339,7 +340,7 @@ pub(super) fn build_header() -> HeaderWidgets {
         entry("recover", &menu_recover_item, None),
         entry("get-latest", &menu_get_latest_item, None),
     ]);
-    save_section.append_submenu(Some("Version history"), &version_history);
+    save_section.append_submenu(Some(&tr("menu-version-history")), &version_history);
     model.append_section(None, &save_section);
     // Export & print.
     let export_print = section(&[
@@ -350,7 +351,7 @@ pub(super) fn build_header() -> HeaderWidgets {
     ]);
     model.append_section(None, &{
         let m = gtk4::gio::Menu::new();
-        m.append_submenu(Some("Export & print"), &export_print);
+        m.append_submenu(Some(&tr("menu-export-print")), &export_print);
         m
     });
     // Settings, and the editor's own switches (filled once editor_pane
@@ -359,7 +360,7 @@ pub(super) fn build_header() -> HeaderWidgets {
     let simple_layout_action =
         gtk4::gio::SimpleAction::new_stateful("simple-layout", None, &false.to_variant());
     actions.add_action(&simple_layout_action);
-    settings_section.append(Some("Simple layout"), Some("menu.simple-layout"));
+    settings_section.append(Some(&tr("menu-simple-layout")), Some("menu.simple-layout"));
     let editor_switches = gtk4::gio::MenuItem::new(None, None);
     editor_switches.set_attribute_value("custom", Some(&"editor-switches".to_variant()));
     settings_section.append_item(&editor_switches);
@@ -380,7 +381,7 @@ pub(super) fn build_header() -> HeaderWidgets {
     ]);
     model.append_section(None, &{
         let m = gtk4::gio::Menu::new();
-        m.append_submenu(Some("Help & about"), &help_about);
+        m.append_submenu(Some(&tr("menu-help-about")), &help_about);
         m
     });
 
@@ -390,8 +391,8 @@ pub(super) fn build_header() -> HeaderWidgets {
     let menu_popover: Popover = popover_menu.upcast();
     let menu_btn = MenuButton::new();
     menu_btn.set_icon_name("open-menu-symbolic");
-    menu_btn.set_tooltip_text(Some("Main menu"));
-    menu_btn.update_property(&[gtk4::accessible::Property::Label("Main menu")]);
+    menu_btn.set_tooltip_text(Some(&tr("header-main-menu")));
+    menu_btn.update_property(&[gtk4::accessible::Property::Label(&tr("header-main-menu"))]);
     menu_btn.add_css_class("flat");
     menu_btn.insert_action_group("menu", Some(&actions));
     menu_btn.set_popover(Some(&menu_popover));

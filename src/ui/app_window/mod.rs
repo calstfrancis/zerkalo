@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -4345,10 +4346,10 @@ fn build_hamburger_menu_items() -> HamburgerItems {
     let d = crate::keybindings::display_binding;
 
     HamburgerItems {
-        menu_new_template_item: make_menu_item("New from template…", None),
-        menu_reapply_template_item: make_menu_item("Change document style…", None),
+        menu_new_template_item: make_menu_item(&tr("menu-new-from-template"), None),
+        menu_reapply_template_item: make_menu_item(&tr("menu-change-style"), None),
         menu_repair_markers_item: {
-            let item = make_menu_item("Repair document template…", None);
+            let item = make_menu_item(&tr("menu-repair-template"), None);
             // Filed in the "Document tools" flyout alongside routine settings
             // rows, but its own dialog frames itself as post-corruption
             // recovery ("A backup was saved as .typ.bak") — nothing else in
@@ -4359,84 +4360,87 @@ fn build_hamburger_menu_items() -> HamburgerItems {
             ));
             item
         },
-        menu_refs_item: make_menu_item("Citations & bibliography…", None),
-        menu_depgraph_item: make_menu_item("Project file map…", None),
-        menu_table_item: make_menu_item("Insert table…", None),
+        menu_refs_item: make_menu_item(&tr("menu-citations"), None),
+        menu_depgraph_item: make_menu_item(&tr("menu-file-map"), None),
+        menu_table_item: make_menu_item(&tr("menu-insert-table"), None),
         menu_tidy_refs_item: {
-            let item = make_menu_item("Tidy Bible references", None);
+            let item = make_menu_item(&tr("menu-tidy-references"), None);
             item.set_tooltip_text(Some(
                 "Write references the usual short way: Rom 8:28–30, 1 Cor 13, and the book in full where it starts a sentence.",
             ));
             item
         },
         menu_scripture_index_item: {
-            let item = make_menu_item("Add index of ancient sources", None);
+            let item = make_menu_item(&tr("menu-ancient-index"), None);
             item.set_tooltip_text(Some(
                 "List every Bible reference at the end, in canonical order, with the pages it is on, followed by Josephus, Philo, rabbinic and early Christian works.",
             ));
             item
         },
         menu_ancient_item: {
-            let item = make_menu_item("Add ancient sources helper", None);
+            let item = make_menu_item(&tr("menu-ancient-helper"), None);
             item.set_tooltip_text(Some(
                 "Cite Josephus, Philo, the Mishnah and Talmuds, and early Christian writers the SBL way with #src(\"Ant.\", \"18.116\"), with a list of the abbreviations you used.",
             ));
             item
         },
         menu_hand_in_check_item: {
-            let item = make_menu_item("Check before handing in…", None);
+            let item = make_menu_item(&tr("menu-hand-in-check"), None);
             item.set_tooltip_text(Some(
                 "Look for notes left in, unnumbered pages, narrow margins, sources missing details and letters that print as boxes.",
             ));
             item
         },
-        menu_new_item: make_menu_item("New blank document…", None),
-        menu_open_item: make_menu_item("Open file…", None),
-        menu_save_item: make_menu_item("Save", Some(&d(&kb.save))),
-        menu_save_as_item: make_menu_item("Save as…", Some(&d(&kb.save_as))),
+        menu_new_item: make_menu_item(&tr("menu-new-blank"), None),
+        menu_open_item: make_menu_item(&tr("menu-open"), None),
+        menu_save_item: make_menu_item(&tr("menu-save"), Some(&d(&kb.save))),
+        menu_save_as_item: make_menu_item(&tr("menu-save-as"), Some(&d(&kb.save_as))),
         menu_get_latest_item: {
-            let item = make_menu_item("Get latest from GitHub", None);
+            let item = make_menu_item(&tr("menu-get-latest"), None);
             item.set_tooltip_text(Some(
                 "Bring everything backed up online down to this computer — for picking up work you left on another one. Nothing is sent back.",
             ));
             item
         },
         menu_replace_with_online_item: {
-            let item = make_menu_item("Replace this computer's copy with GitHub's…", None);
+            let item = make_menu_item(&tr("menu-replace-with-online"), None);
             item.set_tooltip_text(Some(
                 "Make this computer match GitHub exactly. Anything here that isn't backed up online is kept in a saved copy first.",
             ));
             item
         },
-        menu_snapshots_item: make_menu_item("Saved versions…", None),
-        menu_history_item: make_menu_item("Online change history…", None),
+        menu_snapshots_item: make_menu_item(&tr("menu-saved-versions"), None),
+        menu_history_item: make_menu_item(&tr("menu-online-history"), None),
         menu_recover_item: {
-            let item = make_menu_item("Recover…", None);
+            let item = make_menu_item(&tr("menu-recover"), None);
             item.set_tooltip_text(Some(
                 "Get something back: an earlier version, a saved copy, a deleted document, or the latest from another computer.",
             ));
             item
         },
-        menu_export_item: make_menu_item("Export…", None),
-        menu_export_web_item: make_menu_item("Export for web…", None),
-        menu_writing_history_item: make_menu_item("Export writing history…", None),
+        menu_export_item: make_menu_item(&tr("menu-export"), None),
+        menu_export_web_item: make_menu_item(&tr("menu-export-web"), None),
+        menu_writing_history_item: make_menu_item(&tr("menu-export-writing-history"), None),
         // Print and Import aren't in keybindings.toml — they're fixed in the
         // key handler, so a literal is the honest label here.
-        menu_print_item: make_menu_item("Print\u{2026}", Some("Ctrl+P")),
-        menu_import_item: make_menu_item("Import…", Some("Ctrl+Shift+I")),
-        menu_settings_item: make_menu_item("Settings", None),
-        menu_help_item: make_menu_item("Help", Some("Ctrl+?")),
+        menu_print_item: make_menu_item(&tr("menu-print"), Some("Ctrl+P")),
+        menu_import_item: make_menu_item(&tr("menu-import"), Some("Ctrl+Shift+I")),
+        menu_settings_item: make_menu_item(&tr("menu-settings"), None),
+        menu_help_item: make_menu_item(&tr("menu-help"), Some("Ctrl+?")),
         // The keybinding-aware shortcuts window was reachable only by its
         // shortcut; nothing in the menu opened it.
-        menu_shortcuts_item: make_menu_item("Keyboard shortcuts", Some(&d(&kb.shortcuts_help))),
+        menu_shortcuts_item: make_menu_item(&tr("menu-shortcuts"), Some(&d(&kb.shortcuts_help))),
         // Same story as Keyboard shortcuts above: the F1 overlay existed
         // long before anything in the menu pointed at it.
-        menu_what_things_do_item: make_menu_item("What things do", Some(&d(&kb.help_overlay))),
-        menu_take_tour_item: make_menu_item("Take the tour", None),
-        menu_writing_stats_item: make_menu_item("Your writing", None),
-        menu_about_item: make_menu_item("About Zerkalo", None),
-        menu_whats_new_item: make_menu_item("What's new", None),
-        menu_import_pdf_item: make_menu_item("Import PDF file…", None),
+        menu_what_things_do_item: make_menu_item(
+            &tr("menu-what-things-do"),
+            Some(&d(&kb.help_overlay)),
+        ),
+        menu_take_tour_item: make_menu_item(&tr("menu-tour"), None),
+        menu_writing_stats_item: make_menu_item(&tr("menu-writing-stats"), None),
+        menu_about_item: make_menu_item(&tr("menu-about"), None),
+        menu_whats_new_item: make_menu_item(&tr("menu-whats-new"), None),
+        menu_import_pdf_item: make_menu_item(&tr("menu-import-pdf"), None),
     }
 }
 

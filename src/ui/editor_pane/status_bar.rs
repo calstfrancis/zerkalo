@@ -1,6 +1,7 @@
 //! The status bar along the bottom: the name-as-label toggles, cursor and word-count readouts, version button and breadcrumb.
 
 use super::*;
+use crate::i18n::tr;
 
 pub(super) struct StatusBar {
     pub(super) status_bar: GtkBox,
@@ -114,7 +115,8 @@ pub(super) fn build_status_bar() -> StatusBar {
     focus_toggle_btn.add_css_class("status-toggle");
     focus_toggle_btn.set_tooltip_text(super::toggle_tip("focus", false).as_deref());
     focus_toggle_btn.set_margin_end(4);
-    focus_toggle_btn.update_property(&[gtk4::accessible::Property::Label("Focus mode")]);
+    focus_toggle_btn
+        .update_property(&[gtk4::accessible::Property::Label(&tr("status-focus-name"))]);
 
     let autosave_label = Label::new(Some("autosave"));
     autosave_label.add_css_class("dim-label");
@@ -144,7 +146,9 @@ pub(super) fn build_status_bar() -> StatusBar {
     format_bar_toggle_btn.add_css_class("status-toggle");
     format_bar_toggle_btn.set_tooltip_text(super::toggle_tip("format bar", true).as_deref());
     format_bar_toggle_btn.set_margin_end(4);
-    format_bar_toggle_btn.update_property(&[gtk4::accessible::Property::Label("Format bar")]);
+    format_bar_toggle_btn.update_property(&[gtk4::accessible::Property::Label(&tr(
+        "status-format-bar-name",
+    ))]);
 
     // Only shown for a document that defines #rubric — see sync_rubric_toggle.
     let rubrics_label = Label::new(Some("rubrics"));
@@ -159,7 +163,9 @@ pub(super) fn build_status_bar() -> StatusBar {
     rubrics_btn.add_css_class("status-toggle");
     rubrics_btn.set_margin_end(4);
     rubrics_btn.set_visible(false);
-    rubrics_btn.update_property(&[gtk4::accessible::Property::Label("Rubrics in the preview")]);
+    rubrics_btn.update_property(&[gtk4::accessible::Property::Label(&tr(
+        "status-rubrics-name",
+    ))]);
 
     let sb_sep1 = gtk4::Separator::new(Orientation::Vertical);
     sb_sep1.add_css_class("statusbar-sep");
@@ -170,15 +176,15 @@ pub(super) fn build_status_bar() -> StatusBar {
 
     let undo_btn = Button::from_icon_name("edit-undo-symbolic");
     undo_btn.add_css_class("flat");
-    undo_btn.set_tooltip_text(Some("Undo (Ctrl+Z)"));
+    undo_btn.set_tooltip_text(Some(&tr("status-undo-tooltip")));
     undo_btn.set_sensitive(false);
-    undo_btn.update_property(&[gtk4::accessible::Property::Label("Undo")]);
+    undo_btn.update_property(&[gtk4::accessible::Property::Label(&tr("status-undo-name"))]);
 
     let redo_btn = Button::from_icon_name("edit-redo-symbolic");
     redo_btn.add_css_class("flat");
-    redo_btn.set_tooltip_text(Some("Redo (Ctrl+Shift+Z)"));
+    redo_btn.set_tooltip_text(Some(&tr("status-redo-tooltip")));
     redo_btn.set_sensitive(false);
-    redo_btn.update_property(&[gtk4::accessible::Property::Label("Redo")]);
+    redo_btn.update_property(&[gtk4::accessible::Property::Label(&tr("status-redo-name"))]);
 
     let cursor_label = Label::new(Some("L1:C1"));
     cursor_label.add_css_class("dim-label");
@@ -186,7 +192,7 @@ pub(super) fn build_status_bar() -> StatusBar {
     cursor_label.set_margin_start(12);
     cursor_label.set_margin_top(3);
     cursor_label.set_margin_bottom(3);
-    cursor_label.set_tooltip_text(Some("Line 1, Column 1"));
+    cursor_label.set_tooltip_text(Some(&tr("status-cursor-tooltip")));
 
     // The one steady, quiet line: "Saved · backed up 12 min ago".
     let safe_label = Label::new(None);
@@ -202,7 +208,7 @@ pub(super) fn build_status_bar() -> StatusBar {
     safe_btn.set_child(Some(&safe_label));
     safe_btn.add_css_class("flat");
     safe_btn.add_css_class("status-toggle");
-    safe_btn.set_tooltip_text(Some("Show recent messages"));
+    safe_btn.set_tooltip_text(Some(&tr("status-messages-tooltip")));
     safe_btn.connect_clicked(crate::ui::notify::show_recent);
     let lsp_status_label = Label::new(None);
     lsp_status_label.add_css_class("dim-label");
@@ -225,7 +231,7 @@ pub(super) fn build_status_bar() -> StatusBar {
     diag_btn.add_css_class("flat");
     diag_btn.add_css_class("status-toggle");
     diag_btn.set_margin_start(8);
-    diag_btn.set_tooltip_text(Some("Show what Zerkalo found"));
+    diag_btn.set_tooltip_text(Some(&tr("status-problems-tooltip")));
     diag_btn.set_visible(false);
     let on_diag_click: Rc<RefCell<Option<Box<dyn Fn()>>>> = Rc::new(RefCell::new(None));
     {
@@ -250,7 +256,9 @@ pub(super) fn build_status_bar() -> StatusBar {
     simple_mode_btn.set_child(Some(&simple_mode_label));
     simple_mode_btn.add_css_class("flat");
     simple_mode_btn.add_css_class("status-toggle");
-    simple_mode_btn.update_property(&[gtk4::accessible::Property::Label("Template setup lines")]);
+    simple_mode_btn.update_property(&[gtk4::accessible::Property::Label(&tr(
+        "status-template-lines-name",
+    ))]);
 
     let sep1 = gtk4::Separator::new(Orientation::Vertical);
     sep1.add_css_class("statusbar-sep");
@@ -278,7 +286,7 @@ pub(super) fn build_status_bar() -> StatusBar {
     wc_btn.set_margin_end(4);
     wc_btn.set_margin_top(1);
     wc_btn.set_margin_bottom(1);
-    wc_btn.set_tooltip_text(Some("Word count, and more"));
+    wc_btn.set_tooltip_text(Some(&tr("status-word-count-tooltip")));
 
     let cite_count_label = Label::new(Some("citations in count"));
     cite_count_label.add_css_class("dim-label");
@@ -296,7 +304,9 @@ pub(super) fn build_status_bar() -> StatusBar {
     ));
     cite_count_btn.set_margin_end(4);
     cite_count_btn.set_visible(false);
-    cite_count_btn.update_property(&[gtk4::accessible::Property::Label("Count in-text citations")]);
+    cite_count_btn.update_property(&[gtk4::accessible::Property::Label(&tr(
+        "status-count-citations-name",
+    ))]);
 
     let sep2 = gtk4::Separator::new(Orientation::Vertical);
     sep2.add_css_class("statusbar-sep");
@@ -320,7 +330,7 @@ pub(super) fn build_status_bar() -> StatusBar {
     goal_ring.set_valign(gtk4::Align::Center);
     goal_ring.set_size_request(22, 22);
     goal_ring.set_margin_end(6);
-    goal_ring.set_tooltip_text(Some("Word count progress toward goal"));
+    goal_ring.set_tooltip_text(Some(&tr("status-goal-tooltip")));
     goal_ring.add_css_class("goal-ring");
     {
         let frac_rc = goal_fraction.clone();
@@ -386,7 +396,7 @@ pub(super) fn build_status_bar() -> StatusBar {
     version_btn.add_css_class("dim-label");
     version_btn.add_css_class("caption");
     version_btn.set_margin_end(4);
-    version_btn.set_tooltip_text(Some("View changelog"));
+    version_btn.set_tooltip_text(Some(&tr("status-changelog-tooltip")));
 
     // ── Status bar assembly ───────────────────────────────────────────────
     //

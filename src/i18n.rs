@@ -4,14 +4,14 @@
 //! environment variables (POSIX precedence order), falling back to `en` if
 //! none is set or parseable — see [`current_locale`].
 //!
-//! Only `locales/en/` exists today, and — as of this writing — only
-//! `settings_dialog.rs` and `diagnostic_catalog.rs` have been migrated to call
-//! through [`tr`]/[`tr_args`]; every other UI module still uses literal
+//! Only `locales/en/` exists today. Settings, the problem messages, the main
+//! menu, the header and status bar, and the shared message boxes call
+//! through [`tr`]/[`tr_args`]; the other UI modules still use literal
 //! strings. Adding a second locale is a `locales/<lang>/` directory plus
 //! translating each `.ftl` file's keys; a locale the system reports but Zerkalo has no directory for just
 //! falls back to `en` via `fallback_language` below, so nothing breaks in
-//! the meantime. Migrating the rest of the UI to [`tr`]/[`tr_args`] is
-//! separate, much larger work not started yet.
+//! the meantime. Moving the rest of the UI to [`tr`]/[`tr_args`] is
+//! separate, larger work.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -122,6 +122,68 @@ mod tests {
             tr_args("nonexistent-with-args", &[("x", "1")]),
             "nonexistent-with-args"
         );
+    }
+
+    /// A typo in a message id shows the id itself on screen, so every id the
+    /// code names literally must be in the English files.
+    #[test]
+    fn every_message_id_in_the_code_exists() {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        // The ids the English files define (a message that takes a value can't
+        // be formatted without one, so the files are read, not the bundle).
+        let mut defined = std::collections::HashSet::new();
+        for e in std::fs::read_dir(root.join("locales/en"))
+            .unwrap()
+            .flatten()
+        {
+            for line in std::fs::read_to_string(e.path()).unwrap().lines() {
+                if let Some((id, _)) = line.split_once(" =") {
+                    defined.insert(id.trim().to_string());
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(&root.join("src"), &mut files);
+        let mut missing = Vec::new();
+        let mut seen = 0;
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            for call in ["tr(\"", "tr_args(\""] {
+                for (i, _) in text.match_indices(call) {
+                    let before = text[..i].chars().last();
+                    if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                        continue;
+                    }
+                    let rest = &text[i + call.len()..];
+                    let id = &rest[..rest.find('"').unwrap_or(0)];
+                    if id.is_empty()
+                        || !id
+                            .chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                        || id.contains("does-not-exist")
+                        || id.starts_with("nonexistent")
+                    {
+                        continue;
+                    }
+                    seen += 1;
+                    if !defined.contains(id) {
+                        missing.push(format!("{} in {}", id, f.display()));
+                    }
+                }
+            }
+        }
+        assert!(seen > 100, "only {seen} ids found; the scan is broken");
+        assert!(missing.is_empty(), "missing message ids: {missing:#?}");
     }
 
     #[test]
