@@ -3,7 +3,7 @@ use crate::ui::notify::Say;
 
 impl LibraryWindow {
     pub(super) fn edit_notes_dialog(&self, doc: &crate::library::Document) {
-        let dlg = adw::MessageDialog::new(Some(&self.window), Some("Notes"), None);
+        let dlg = crate::ui::confirm::Alert::new(Some(&self.window), Some("Notes"), None);
         dlg.add_response("cancel", "Cancel");
         dlg.add_response("ok", "Save");
         dlg.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -48,7 +48,7 @@ impl LibraryWindow {
     }
 
     pub(super) fn rename_project_dialog(&self, project_id: i64, current_name: &str) {
-        let dlg = adw::MessageDialog::new(Some(&self.window), Some("Rename Project"), None);
+        let dlg = crate::ui::confirm::Alert::new(Some(&self.window), Some("Rename Project"), None);
         dlg.add_response("cancel", "Cancel");
         dlg.add_response("ok", "Rename");
         dlg.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -76,7 +76,7 @@ impl LibraryWindow {
     }
 
     pub(super) fn rename_doc_dialog(&self, doc: &crate::library::Document) {
-        let dlg = adw::MessageDialog::new(Some(&self.window), Some("Rename Document"), None);
+        let dlg = crate::ui::confirm::Alert::new(Some(&self.window), Some("Rename Document"), None);
         dlg.add_response("cancel", "Cancel");
         dlg.add_response("ok", "Rename");
         dlg.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -104,7 +104,7 @@ impl LibraryWindow {
     /// Asks for a name and makes a label of it. No colour is asked for — it
     /// gets one from the palette, and Change colour… is there if it matters.
     pub(super) fn create_label_dialog(&self) {
-        let dlg = adw::MessageDialog::new(Some(&self.window), Some("New Label"), None);
+        let dlg = crate::ui::confirm::Alert::new(Some(&self.window), Some("New Label"), None);
         dlg.add_response("cancel", "Cancel");
         dlg.add_response("ok", "Create");
         dlg.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -130,7 +130,7 @@ impl LibraryWindow {
 
     pub(super) fn rename_label_dialog(&self, label_id: i64) {
         let current = self.filter_label(&LibraryFilter::Label(label_id));
-        let dlg = adw::MessageDialog::new(Some(&self.window), Some("Rename Label"), None);
+        let dlg = crate::ui::confirm::Alert::new(Some(&self.window), Some("Rename Label"), None);
         dlg.add_response("cancel", "Cancel");
         dlg.add_response("ok", "Rename");
         dlg.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -177,7 +177,7 @@ impl LibraryWindow {
         let Some(label) = label else {
             return;
         };
-        let dlg = adw::MessageDialog::new(
+        let dlg = crate::ui::confirm::Alert::new(
             Some(&self.window),
             Some(&format!("Color for \u{201c}{}\u{201d}", label.name)),
             None,
@@ -236,7 +236,7 @@ impl LibraryWindow {
     }
 
     pub(super) fn create_project_dialog(&self) {
-        let dlg = adw::MessageDialog::new(Some(&self.window), Some("New Project"), None);
+        let dlg = crate::ui::confirm::Alert::new(Some(&self.window), Some("New Project"), None);
         dlg.add_response("cancel", "Cancel");
         dlg.add_response("ok", "Create");
         dlg.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -261,7 +261,7 @@ impl LibraryWindow {
     }
 
     pub(super) fn permanent_delete_dialog(&self, doc: &crate::library::Document) {
-        let dlg = adw::MessageDialog::new(
+        let dlg = crate::ui::confirm::Alert::new(
             Some(&self.window),
             Some("Delete for good?"),
             Some(&format!(

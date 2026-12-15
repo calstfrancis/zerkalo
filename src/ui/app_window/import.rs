@@ -1331,7 +1331,7 @@ pub(super) fn run_pandoc_import(
         return;
     };
 
-    let dlg = adw::MessageDialog::new(
+    let dlg = crate::ui::confirm::Alert::new(
         Some(window),
         Some("Already Imported"),
         Some(&format!(
@@ -1788,7 +1788,7 @@ fn prompt_paste_filename(
 ) {
     let has_open_doc = editor.get_active_path().is_some();
 
-    let dlg = adw::MessageDialog::new(Some(window), Some("Paste as document"), None);
+    let dlg = crate::ui::confirm::Alert::new(Some(window), Some("Paste as document"), None);
     dlg.add_response("cancel", "Cancel");
     dlg.add_response("ok", "Import");
     dlg.set_response_appearance("ok", adw::ResponseAppearance::Suggested);

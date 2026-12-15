@@ -1,15 +1,49 @@
 //! Shared message dialogs.
 //!
 //! Every small "are you sure?" and "here's what happened" box in the app goes
-//! through here. Before this they were split between `gtk4::AlertDialog` and
-//! `adw::MessageDialog`, which look like siblings from different families —
-//! most visibly on the destructive confirmations, where looking trustworthy
-//! matters most. `adw::MessageDialog` is the right one at the libadwaita
-//! version this build pins (v1_4; `AlertDialog` only arrives in 1.5).
+//! through here or through [`Alert`]. They are libadwaita's `AlertDialog`
+//! (1.5), which shows inside the window it belongs to, fits a narrow window
+//! as a sheet from the bottom, and replaces the older `MessageDialog`, a
+//! separate window that libadwaita has since retired.
 
 use adw::prelude::*;
 use gtk4::prelude::*;
 use libadwaita as adw;
+
+/// A message box over `parent`: an `adw::AlertDialog` that remembers the
+/// window it belongs to, so it can be built in one place and shown in
+/// another with a plain `present()`. Everything else is the dialog's own
+/// (responses, appearance, extra child), reached through `Deref`.
+#[derive(Clone)]
+pub struct Alert {
+    dialog: adw::AlertDialog,
+    parent: Option<gtk4::Widget>,
+}
+
+impl Alert {
+    pub fn new(
+        parent: Option<&impl IsA<gtk4::Window>>,
+        heading: Option<&str>,
+        body: Option<&str>,
+    ) -> Self {
+        Self {
+            dialog: adw::AlertDialog::new(heading, body),
+            parent: parent.map(|p| p.upcast_ref::<gtk4::Window>().clone().upcast()),
+        }
+    }
+
+    /// Shows the dialog over its window (or on its own when it has none).
+    pub fn present(&self) {
+        self.dialog.present(self.parent.as_ref());
+    }
+}
+
+impl std::ops::Deref for Alert {
+    type Target = adw::AlertDialog;
+    fn deref(&self) -> &adw::AlertDialog {
+        &self.dialog
+    }
+}
 
 /// A confirmation whose accept button is styled destructive. `on_confirm` runs
 /// only when that button is chosen; Escape and the close button cancel.
@@ -20,7 +54,7 @@ pub fn confirm_destructive(
     action_label: &str,
     on_confirm: impl Fn() + 'static,
 ) {
-    let dlg = adw::MessageDialog::new(parent, Some(heading), Some(body));
+    let dlg = crate::ui::confirm::Alert::new(parent, Some(heading), Some(body));
     // Says what choosing it means, not a bare "Cancel" (docs/VOICE.md rule 3).
     dlg.add_response("cancel", "Keep it as it is");
     dlg.add_response("confirm", action_label);
@@ -37,10 +71,10 @@ pub fn confirm_destructive(
 
 /// A plain acknowledgement, with a Copy button alongside OK so the message —
 /// often a raw error — can be pasted elsewhere instead of retyped by hand.
-/// `adw::MessageDialog`'s body label isn't selectable, so without this the
+/// The dialog's body label isn't selectable, so without this the
 /// only way to get an error out of the dialog was a screenshot.
 pub fn notice(parent: Option<&gtk4::Window>, heading: &str, body: &str) {
-    let dlg = adw::MessageDialog::new(parent, Some(heading), Some(body));
+    let dlg = crate::ui::confirm::Alert::new(parent, Some(heading), Some(body));
     dlg.add_response("copy", "Copy");
     dlg.add_response("ok", "OK");
     dlg.set_default_response(Some("ok"));

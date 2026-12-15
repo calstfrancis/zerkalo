@@ -31,6 +31,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Questions and Settings open inside the window.** Every "are you sure?" and every message box, and Settings itself, now opens over the window it belongs to instead of as a separate window, and becomes a sheet from the bottom when the window is narrow. Escape still cancels Settings and undoes any appearance you were trying out. Zerkalo now needs libadwaita 1.5 or newer when built by hand; the Flatpak already has it.
 - **Ctrl+Shift+S is Save as.** It used to save and back up online, which surprised anyone pressing it by habit to save a copy. Backing up is now Ctrl+Shift+B. If you changed your keys in keybindings.toml, your choices stay as they are.
 - **Several sources cited together share one note.** `@a @b @c` in a Chicago, Turabian or SBL document is now one footnote with the sources separated by semicolons, as those manuals ask. To give each source its own note again, choose "One note each" under the style button; documents that chose "One note, as the style specifies" before keep one note.
 - **Citations inside your own footnotes stay in that note.** `#footnote[See @a, 12.]` used to put a second footnote inside the first; the citation is now written into the note itself, in the style's full or short form.

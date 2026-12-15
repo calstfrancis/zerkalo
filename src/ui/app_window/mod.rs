@@ -1383,7 +1383,7 @@ impl AppWindow {
                 if let Some((path, content, ts)) = next {
                     let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
                     let what = crate::recover::describe_changes(&content, &on_disk);
-                    let dlg = adw::MessageDialog::new(
+                    let dlg = crate::ui::confirm::Alert::new(
                         Some(&win),
                         Some("Unsaved writing found"),
                         Some(&format!(
@@ -3133,7 +3133,7 @@ impl AppWindow {
                                     "Notes for next time are off. Settings → Comfort turns them on.",
                                 ));
                             } else if let Some(path) = editor_for_pal.get_active_path() {
-                                let dlg = adw::MessageDialog::new(
+                                let dlg = crate::ui::confirm::Alert::new(
                                     Some(&w),
                                     Some("Note for next time"),
                                     Some("Shown quietly when this document opens. Leave it empty to remove it."),
@@ -3817,7 +3817,7 @@ impl AppWindow {
                     let to_keep = unsaved.clone();
                     let root_to_keep = project_root_for_close.clone();
 
-                    let dlg = adw::MessageDialog::new(
+                    let dlg = crate::ui::confirm::Alert::new(
                         Some(&win),
                         Some("Save your changes before closing?"),
                         Some(&body),
@@ -4014,7 +4014,6 @@ fn show_dynamic_shortcuts_window(
     window: &adw::ApplicationWindow,
     kb: &crate::keybindings::Keybindings,
 ) {
-    use gtk4::prelude::*;
     let d = crate::keybindings::display_binding;
     let body = format!(
         "Editing\n\
@@ -4056,7 +4055,7 @@ fn show_dynamic_shortcuts_window(
         help_overlay = d(&kb.help_overlay),
         quit = d(&kb.quit),
     );
-    let dlg = adw::MessageDialog::new(Some(window), Some("Keyboard shortcuts"), Some(&body));
+    let dlg = crate::ui::confirm::Alert::new(Some(window), Some("Keyboard shortcuts"), Some(&body));
     dlg.add_response("ok", "OK");
     dlg.present();
 }

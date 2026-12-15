@@ -188,7 +188,7 @@ flatpak uninstall io.github.calstfrancis.Zerkalo
 
 ## Building manually
 
-Runtime dependencies: GTK4 ≥ 4.10, libadwaita ≥ 1.4, GtkSourceView 5, libgit2, OpenSSL, D-Bus.
+Runtime dependencies: GTK4 ≥ 4.10, libadwaita ≥ 1.5, GtkSourceView 5, libgit2, OpenSSL, D-Bus.
 
 ```bash
 # openSUSE

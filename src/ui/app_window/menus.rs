@@ -363,8 +363,11 @@ pub(super) fn wire_app_menus(ctx: &MenuCtx, menus: &Menus) {
             words_phrase(log.total_today()),
             words_phrase(log.total_this_week()),
         );
-        let dlg =
-            adw::MessageDialog::new(Some(&window_for_stats), Some("Your writing"), Some(&body));
+        let dlg = crate::ui::confirm::Alert::new(
+            Some(&window_for_stats),
+            Some("Your writing"),
+            Some(&body),
+        );
         dlg.add_response("ok", "Close");
         dlg.present();
     });
@@ -586,7 +589,8 @@ pub(super) fn wire_document_menus(ctx: &MenuCtx, menus: &Menus) {
             ),
             Err(e) => ("Couldn't repair the marker", e),
         };
-        let dlg = adw::MessageDialog::new(Some(&window_for_repair), Some(title), Some(&body));
+        let dlg =
+            crate::ui::confirm::Alert::new(Some(&window_for_repair), Some(title), Some(&body));
         dlg.add_response("ok", "OK");
         dlg.set_default_response(Some("ok"));
         dlg.present();
@@ -1152,7 +1156,7 @@ pub(super) fn wire_document_menus(ctx: &MenuCtx, menus: &Menus) {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| root.display().to_string());
-            let dlg = adw::MessageDialog::new(
+            let dlg = crate::ui::confirm::Alert::new(
                 Some(&win),
                 Some(&format!("Back up \u{201c}{name}\u{201d} with Zerkalo?")),
                 Some(

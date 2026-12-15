@@ -144,7 +144,8 @@ impl RefManager {
                     ("", "")
                 };
                 if !title.is_empty() {
-                    let dlg = adw::MessageDialog::new(root.as_ref(), Some(title), Some(body));
+                    let dlg =
+                        crate::ui::confirm::Alert::new(root.as_ref(), Some(title), Some(body));
                     dlg.add_response("ok", "OK");
                     dlg.present();
                     return;
@@ -179,7 +180,7 @@ impl RefManager {
                                     .map_err(|e| format!("Write error: {e}"))
                             });
                         if let Err(e) = result {
-                            let dlg = adw::MessageDialog::new(
+                            let dlg = crate::ui::confirm::Alert::new(
                                 root_c.as_ref(),
                                 Some("Couldn't make the export"),
                                 Some(&e),
@@ -206,7 +207,7 @@ impl RefManager {
                 if bib.is_none() || is_yaml || is_vault {
                     let root = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
                     if bib.is_none() {
-                        let dlg = adw::MessageDialog::new(
+                        let dlg = crate::ui::confirm::Alert::new(
                             root.as_ref(),
                             Some("No bibliography yet"),
                             Some("Start a new one, or pick an existing .bib file in Settings."),
@@ -233,7 +234,7 @@ impl RefManager {
                         ("YAML bibliography is read-only",
                          "Adding new entries is only supported for .bib files. Edit the .yaml file directly, or switch to a .bib bibliography in Settings.")
                     };
-                    let dlg = adw::MessageDialog::new(root.as_ref(), Some(title), Some(body));
+                    let dlg = crate::ui::confirm::Alert::new(root.as_ref(), Some(title), Some(body));
                     dlg.add_response("ok", "OK");
                     dlg.present();
                     return;

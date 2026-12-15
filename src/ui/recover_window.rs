@@ -494,7 +494,7 @@ fn versions_page(
                 return;
             };
             let parent = btn.root().and_then(|r| r.downcast::<gtk4::Window>().ok());
-            let dlg = adw::MessageDialog::new(
+            let dlg = crate::ui::confirm::Alert::new(
                 parent.as_ref(),
                 Some("Replace what's here with this version?"),
                 Some(

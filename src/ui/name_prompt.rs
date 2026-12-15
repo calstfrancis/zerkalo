@@ -85,7 +85,7 @@ pub fn ask_document_name(
     suggested: &str,
     on_ok: impl Fn(PathBuf) + 'static,
 ) {
-    let dlg = adw::MessageDialog::new(Some(parent), Some(heading), None);
+    let dlg = crate::ui::confirm::Alert::new(Some(parent), Some(heading), None);
     dlg.add_response("cancel", "Cancel");
     dlg.add_response("ok", confirm_label);
     dlg.set_response_appearance("ok", adw::ResponseAppearance::Suggested);

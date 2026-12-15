@@ -240,7 +240,7 @@ pub(super) fn wire_citations(ctx: &CitationCtx) -> Rc<RefCell<Option<PathBuf>>> 
                 manager.tell_kartoteka();
             }
             SourcesAction::ConnectZotero => {
-                let dlg = adw::MessageDialog::new(
+                let dlg = crate::ui::confirm::Alert::new(
                     Some(&win),
                     Some("Connect Zotero"),
                     Some(
@@ -273,7 +273,7 @@ pub(super) fn wire_citations(ctx: &CitationCtx) -> Rc<RefCell<Option<PathBuf>>> 
                 });
             }
             SourcesAction::Freeze => {
-                let dlg = adw::MessageDialog::new(
+                let dlg = crate::ui::confirm::Alert::new(
                     Some(&win),
                     Some("Freeze for submission?"),
                     Some(
@@ -365,7 +365,7 @@ pub(super) fn wire_citations(ctx: &CitationCtx) -> Rc<RefCell<Option<PathBuf>>> 
                 .and_then(|e| e.to_str())
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("bib"));
             if !is_bibtex {
-                let dlg = adw::MessageDialog::new(
+                let dlg = crate::ui::confirm::Alert::new(
                     Some(&win),
                     Some("Only BibTeX rename is supported"),
                     Some("Renaming keys is only available for .bib bibliographies."),
@@ -393,7 +393,7 @@ pub(super) fn wire_citations(ctx: &CitationCtx) -> Rc<RefCell<Option<PathBuf>>> 
                 }
             }
 
-            let dlg = adw::MessageDialog::new(
+            let dlg = crate::ui::confirm::Alert::new(
                 Some(&win),
                 Some("Rename citation key?"),
                 Some(&format!(
@@ -439,7 +439,7 @@ pub(super) fn wire_citations(ctx: &CitationCtx) -> Rc<RefCell<Option<PathBuf>>> 
                 if let Err(e) =
                     bibliography::apply_rename(&bib_path2, &old_key2, &new_key2, &edits)
                 {
-                    let err_dlg = adw::MessageDialog::new(
+                    let err_dlg = crate::ui::confirm::Alert::new(
                         Some(&win2),
                         Some("Couldn't rename the key"),
                         Some(&format!(
@@ -482,7 +482,7 @@ fn choose_file_dialog(win: &adw::ApplicationWindow, manager: &BibManager) {
 }
 
 fn info_dialog(win: &adw::ApplicationWindow, title: &str, body: &str) {
-    let dlg = adw::MessageDialog::new(Some(win), Some(title), Some(body));
+    let dlg = crate::ui::confirm::Alert::new(Some(win), Some(title), Some(body));
     dlg.add_response("ok", "OK");
     dlg.present();
 }

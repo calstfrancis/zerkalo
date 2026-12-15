@@ -126,7 +126,7 @@ pub(super) fn build_panels(
                             sbtn.set_label(&name_s);
                         }
                         None => {
-                            let dlg = adw::MessageDialog::new(
+                            let dlg = crate::ui::confirm::Alert::new(
                                 Some(&win_for_style),
                                 Some("No custom CSL file configured"),
                                 Some(

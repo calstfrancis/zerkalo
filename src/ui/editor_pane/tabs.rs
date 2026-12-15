@@ -300,9 +300,9 @@ impl EditorPane {
     ) {
         let parent = self.outer.root().and_downcast::<gtk4::Window>();
         // Three responses, so this one builds its own dialog rather than using
-        // the two-button helper in ui::confirm — same AdwMessageDialog either
+        // the two-button helper in ui::confirm — same AdwAlertDialog either
         // way, so it still matches every other confirmation in the app.
-        let alert = adw::MessageDialog::new(
+        let alert = crate::ui::confirm::Alert::new(
             parent.as_ref(),
             Some(&format!("Save your changes to \u{201c}{display_name}\u{201d}?")),
             Some("If you close without saving, Zerkalo still keeps what you were writing as a saved version in Recover\u{2026}."),

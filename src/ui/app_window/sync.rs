@@ -285,7 +285,7 @@ fn show_pull_result(
         return;
     }
     if result.conflict {
-        let dlg = adw::MessageDialog::new(
+        let dlg = crate::ui::confirm::Alert::new(
             Some(window),
             Some("Online and this computer disagree"),
             Some(
@@ -360,7 +360,7 @@ pub(super) fn confirm_force_pull(
     root: PathBuf,
     current_config: Rc<RefCell<Config>>,
 ) {
-    let dlg = adw::MessageDialog::new(
+    let dlg = crate::ui::confirm::Alert::new(
         Some(window),
         Some("Replace this computer's copy with GitHub's?"),
         Some(

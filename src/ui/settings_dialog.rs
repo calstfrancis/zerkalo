@@ -10,11 +10,10 @@ use libadwaita as adw;
 use crate::config::{Config, Theme};
 use crate::i18n::{tr, tr_args};
 
-/// Shows a modal notice on top of the settings window. Everything in this
-/// dialog reports through here so the app doesn't mix `gtk4::AlertDialog` and
-/// `adw::MessageDialog` for the same kind of message.
-fn notice(parent: &adw::Window, heading: &str, body: &str) {
-    super::confirm::notice(Some(parent.upcast_ref()), heading, body);
+/// Shows a notice on top of the settings, in the same window. Everything in
+/// this dialog reports through here, so its messages all look alike.
+fn notice(parent: &gtk4::Window, heading: &str, body: &str) {
+    super::confirm::notice(Some(parent), heading, body);
 }
 
 /// Clears and rebuilds `lb`'s rows from `selected_langs`, wiring each row's
@@ -57,7 +56,8 @@ fn rebuild_lang_rows(lb: &ListBox, selected_langs: &Rc<RefCell<Vec<String>>>) {
 }
 
 pub struct SettingsDialog {
-    window: adw::Window,
+    dialog: adw::Dialog,
+    window: gtk4::Window,
     on_save: Rc<RefCell<Option<Box<dyn Fn(Config)>>>>,
     on_preview: Rc<RefCell<Option<Box<dyn Fn(Config)>>>>,
     on_open_font_manager: Rc<RefCell<Option<Box<dyn Fn()>>>>,
@@ -67,15 +67,15 @@ pub struct SettingsDialog {
 
 impl SettingsDialog {
     pub fn new(parent: &impl IsA<gtk4::Window>, current: &Config) -> Self {
-        let window = adw::Window::builder()
+        // Settings open as a dialog inside the main window (libadwaita 1.5),
+        // which becomes a sheet when the window is narrow. `window` is the main
+        // window: file pickers, notices and sign-in open over it, and the
+        // dialog stacks above whatever else is open there.
+        let window: gtk4::Window = parent.upcast_ref::<gtk4::Window>().clone();
+        let dialog = adw::Dialog::builder()
             .title(tr("settings-window-title"))
-            .transient_for(parent)
-            .modal(true)
-            .default_width(700)
-            .default_height(700)
-            .width_request(420)
-            .height_request(400)
-            .resizable(true)
+            .content_width(700)
+            .content_height(700)
             .build();
 
         let on_save: Rc<RefCell<Option<Box<dyn Fn(Config)>>>> = Rc::new(RefCell::new(None));
@@ -715,13 +715,22 @@ impl SettingsDialog {
         // standalone Tools window this group used to live in — installing
         // something in a terminal and coming back updates the list without
         // a click.
-        window.connect_is_active_notify(move |w| {
-            if w.is_active() {
-                for f in &tools_rechecks {
-                    f();
+        {
+            let id = window.connect_is_active_notify(move |w| {
+                if w.is_active() {
+                    for f in &tools_rechecks {
+                        f();
+                    }
                 }
-            }
-        });
+            });
+            let id = RefCell::new(Some(id));
+            let win = window.clone();
+            dialog.connect_closed(move |_| {
+                if let Some(id) = id.take() {
+                    win.disconnect(id);
+                }
+            });
+        }
 
         // Re-running setup used to have no way back in once the first-run
         // wizard closed.
@@ -972,7 +981,7 @@ impl SettingsDialog {
         // page content read as a plain, disconnected white box.
         view_stack.add_css_class("fond-ground");
         toolbar_view.set_content(Some(&view_stack));
-        window.set_content(Some(&toolbar_view));
+        dialog.set_child(Some(&toolbar_view));
 
         // ── Wiring ──────────────────────────────────────────────────────────
 
@@ -993,30 +1002,15 @@ impl SettingsDialog {
             })
         };
 
+        // Escape closes an AdwDialog by itself; every way of closing ends here.
         {
             let revert = revert_preview.clone();
-            window.connect_close_request(move |_| {
-                revert();
-                glib::Propagation::Proceed
-            });
+            dialog.connect_closed(move |_| revert());
         }
 
-        {
-            let win_esc = window.clone();
-            let esc = gtk4::EventControllerKey::new();
-            esc.connect_key_pressed(move |_, key, _, _| {
-                if key == gtk4::gdk::Key::Escape {
-                    win_esc.close();
-                    return glib::Propagation::Stop;
-                }
-                glib::Propagation::Proceed
-            });
-            window.add_controller(esc);
-        }
-
-        let win_cancel = window.clone();
+        let win_cancel = dialog.clone();
         cancel_btn.connect_clicked(move |_| {
-            // close_request does the revert, so Cancel is just a close.
+            // Closing does the revert, so Cancel is just a close.
             win_cancel.close();
         });
 
@@ -1302,6 +1296,7 @@ impl SettingsDialog {
         let on_save_cb = on_save.clone();
         let bc_save = build_config.clone();
         let win_save = window.clone();
+        let dialog_save = dialog.clone();
         let saved_on_save = saved_flag.clone();
         save_btn.connect_clicked(move |_| {
             let new_cfg = bc_save();
@@ -1390,13 +1385,14 @@ impl SettingsDialog {
                 return;
             }
             saved_on_save.set(true);
-            win_save.close();
+            dialog_save.close();
             if let Some(f) = on_save_cb.borrow().as_ref() {
                 f(new_cfg);
             }
         });
 
         Self {
+            dialog,
             window,
             on_save,
             on_preview,
@@ -1431,7 +1427,7 @@ impl SettingsDialog {
     }
 
     pub fn present(&self) {
-        self.window.present();
+        self.dialog.present(Some(&self.window));
     }
 }
 

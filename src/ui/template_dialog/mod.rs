@@ -2076,7 +2076,7 @@ fn build_templates_gallery(
                     let window = window.clone();
                     let again = self_for_body.clone();
                     delete_btn.connect_clicked(move |_| {
-                        let confirm = adw::MessageDialog::new(
+                        let confirm = crate::ui::confirm::Alert::new(
                             Some(&window),
                             Some("Delete this template?"),
                             Some(&format!(
@@ -2295,7 +2295,7 @@ pub fn describe_settings(s: &SidecarSettings) -> String {
 
 /// Ask for a name, then save the form's current settings under it.
 fn prompt_and_save_template(window: &adw::Window, form: &FormWidgets, refresh: Rc<dyn Fn()>) {
-    let dialog = adw::MessageDialog::new(
+    let dialog = crate::ui::confirm::Alert::new(
         Some(window),
         Some("Save as template"),
         Some(
@@ -2324,16 +2324,9 @@ fn prompt_and_save_template(window: &adw::Window, form: &FormWidgets, refresh: R
             dialog.set_response_enabled("save", !e.text().trim().is_empty());
         });
     }
-    {
-        let dialog = dialog.clone();
-        entry.connect_entry_activated(move |e| {
-            if !e.text().trim().is_empty() {
-                // `response` only emits the signal; the buttons close the dialog themselves.
-                dialog.response("save");
-                dialog.close();
-            }
-        });
-    }
+    // Enter saves, through the dialog's default response (which stays
+    // disabled while the name is empty).
+    entry.set_activates_default(true);
 
     let form = form.clone();
     let window = window.clone();
@@ -2352,7 +2345,7 @@ fn prompt_and_save_template(window: &adw::Window, form: &FormWidgets, refresh: R
         };
 
         if crate::user_templates::exists(entry.text().trim()) {
-            let confirm = adw::MessageDialog::new(
+            let confirm = crate::ui::confirm::Alert::new(
                 Some(&window),
                 Some("Replace that template?"),
                 Some("A template with that name already exists. Saving replaces it."),
@@ -2380,7 +2373,7 @@ fn prompt_and_save_template(window: &adw::Window, form: &FormWidgets, refresh: R
 }
 
 fn show_template_error(window: &adw::Window, title: &str, body: &str) {
-    let alert = adw::MessageDialog::new(Some(window), Some(title), Some(body));
+    let alert = crate::ui::confirm::Alert::new(Some(window), Some(title), Some(body));
     alert.add_response("ok", "OK");
     alert.set_default_response(Some("ok"));
     alert.present();
@@ -2771,7 +2764,7 @@ fn wire_action_buttons(
                 // as if the document had been created. Keep the template
                 // dialog open instead.
                 if let Err(e) = write_atomically(&path, &content) {
-                    let alert = adw::MessageDialog::new(
+                    let alert = crate::ui::confirm::Alert::new(
                         Some(&win_c),
                         Some("Couldn't create the document"),
                         Some(&format!(

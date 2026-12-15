@@ -10,7 +10,7 @@ impl LibraryWindow {
     /// tab pointing at a file that no longer exists.
     pub(super) fn move_into_work_dir(&self, doc: &crate::library::Document) {
         if self.is_open.borrow().as_ref().is_some_and(|f| f(&doc.path)) {
-            let dlg = adw::MessageDialog::new(
+            let dlg = crate::ui::confirm::Alert::new(
                 Some(&self.window),
                 Some("Close the document first"),
                 Some("This document is open in the editor. Close its tab, then move it."),
@@ -30,7 +30,7 @@ impl LibraryWindow {
         ) {
             Ok(p) => p,
             Err(e) => {
-                let dlg = adw::MessageDialog::new(
+                let dlg = crate::ui::confirm::Alert::new(
                     Some(&self.window),
                     Some("Couldn't move the document"),
                     Some(&format!("{e}")),
@@ -74,7 +74,7 @@ impl LibraryWindow {
             vec![]
         };
 
-        let dlg = adw::MessageDialog::new(Some(&self.window), Some("New document"), None);
+        let dlg = crate::ui::confirm::Alert::new(Some(&self.window), Some("New document"), None);
         dlg.add_response("cancel", "Cancel");
         dlg.add_response("blank", "Blank Document");
         dlg.set_response_appearance("blank", adw::ResponseAppearance::Suggested);
@@ -270,7 +270,8 @@ impl LibraryWindow {
 }
 
 pub(super) fn show_export_error(parent: &adw::Window, msg: &str) {
-    let dlg = adw::MessageDialog::new(Some(parent), Some("Couldn't make the export"), Some(msg));
+    let dlg =
+        crate::ui::confirm::Alert::new(Some(parent), Some("Couldn't make the export"), Some(msg));
     dlg.add_response("ok", "OK");
     dlg.present();
 }
