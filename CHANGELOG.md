@@ -3,7 +3,7 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.74.0] "Open Door" — 2026-12-15 — Ready to hand in, open to every reader
 
 ### Added
 

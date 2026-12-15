@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.74.0" date="2026-12-15">
+      <description>
+        <p>0.74.0 "Open Door" — ready to hand in, open to every reader. Export a Word file to hand in that keeps your margins, footnotes and page numbers, with Zotero citations a professor can still edit, and PDFs for archiving or for screen readers. Citations gain SBL abbreviations, notes that gather several sources, quotations from Kartoteka highlights, and Josephus, Philo, rabbinic texts and the Fathers, with an index of ancient sources and tidy Bible references. Check before handing in looks for what a marker would notice. The main menu, labels, tour and messages now work from the keyboard and with a screen reader, F6 moves between areas, a Simple layout quiets the status bar, and questions and Settings open inside the window.</p>
+      </description>
+    </release>
     <release version="0.73.1" date="2026-12-12">
       <description>
         <p>0.73.1 "Mended Seam" — a safer JSON reader. The library Zerkalo uses to read JSON is updated to close three security advisories. Nothing you see changes.</p>

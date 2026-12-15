@@ -5663,7 +5663,7 @@ dependencies = [
 
 [[package]]
 name = "zerkalo"
-version = "0.73.1"
+version = "0.74.0"
 dependencies = [
  "base64",
  "biblatex 0.12.0",
