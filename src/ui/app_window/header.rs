@@ -2,9 +2,7 @@
 //! the hamburger popover. Split out of `AppWindow::new`.
 
 use gtk4::prelude::*;
-use gtk4::{
-    Align, Box as GtkBox, Button, Label, MenuButton, Orientation, Popover, Separator, ToggleButton,
-};
+use gtk4::{Align, Box as GtkBox, Button, Label, MenuButton, Orientation, Popover, ToggleButton};
 use libadwaita as adw;
 
 use super::{build_hamburger_menu_items, HamburgerItems};
@@ -255,121 +253,141 @@ pub(super) fn build_header() -> HeaderWidgets {
         menu_writing_stats_item,
     } = build_hamburger_menu_items();
 
-    // ── Popover layout ────────────────────────────────────────────────────
+    // ── The main menu ─────────────────────────────────────────────────────
     //
-    // Down to five top-level clusters (New & Open, Save, Export & print
-    // — flyout, Settings, Help — flyout), each holding only what most users
-    // reach for often. Rarely-touched or technical actions (template repair,
-    // the project file-graph, git history) are folded into two flyout
-    // submenus — Document tools and Help & about — via `make_submenu_button`,
-    // rather than sitting as top-level rows nobody but a power user ever
-    // clicks. A first pass labelled each cluster with `fond_section_header`
-    // (the sidebar panels' section-header widget), which turned out to make
-    // the hamburger's `MenuButton` stop opening its `Popover` at all in real
-    // use — reproduced consistently, cause not yet isolated. Left as plain
-    // separators between clusters until that can be root-caused and fixed
-    // without breaking the menu.
-    let menu_popover_box = GtkBox::new(Orientation::Vertical, 0);
-    menu_popover_box.set_margin_top(4);
-    menu_popover_box.set_margin_bottom(4);
-    menu_popover_box.set_width_request(260);
+    // A real menu (`PopoverMenu`), so a screen reader hears a menu with items,
+    // the arrow keys move through it, and each item shows its shortcut. The
+    // rows built above stay the single place each command is wired: every
+    // menu item's action presses its row, and a row's sensitivity (no
+    // document open, say) greys its item out. Five clusters: New & Open,
+    // Document tools, Save and versions, Export & print, Settings, then
+    // Help & about.
+    let kb = crate::keybindings::Keybindings::load();
+    let actions = gtk4::gio::SimpleActionGroup::new();
+    let entry = |name: &str, button: &Button, binding: Option<&str>| -> gtk4::gio::MenuItem {
+        let action = gtk4::gio::SimpleAction::new(name, None);
+        let row = button.clone();
+        action.connect_activate(move |_, _| row.emit_clicked());
+        button
+            .bind_property("sensitive", &action, "enabled")
+            .sync_create()
+            .build();
+        actions.add_action(&action);
+        let item = gtk4::gio::MenuItem::new(
+            Some(&super::menu_item_label(button)),
+            Some(&format!("menu.{name}")),
+        );
+        if let Some(accel) = binding.and_then(crate::keybindings::gtk_accel) {
+            item.set_attribute_value("accel", Some(&accel.to_variant()));
+        }
+        item
+    };
+    let section = |items: &[gtk4::gio::MenuItem]| {
+        let menu = gtk4::gio::Menu::new();
+        for item in items {
+            menu.append_item(item);
+        }
+        menu
+    };
 
+    let model = gtk4::gio::Menu::new();
     // New & Open: creating, opening, and bringing a document in from another
     // format all answer the same question, so Import sits here too.
-    menu_popover_box.append(&menu_new_template_item);
-    menu_popover_box.append(&menu_new_item);
-    menu_popover_box.append(&Separator::new(Orientation::Horizontal));
-    menu_popover_box.append(&menu_open_item);
-    menu_popover_box.append(&menu_import_item);
-    menu_popover_box.append(&Separator::new(Orientation::Horizontal));
-
-    // Document tools: everything that acts on the current document but isn't
-    // an everyday action — inserting a table is the only one of these most
-    // users touch regularly, the rest (style/template settings, citations,
-    // the project file map) are occasional or advanced.
-    let document_tools_btn = super::make_submenu_button(
-        "Document tools",
-        &[
-            menu_table_item.clone(),
-            menu_hand_in_check_item.clone(),
-            menu_tidy_refs_item.clone(),
-            menu_scripture_index_item.clone(),
-            menu_ancient_item.clone(),
-            menu_refs_item.clone(),
-            menu_reapply_template_item.clone(),
-            menu_depgraph_item.clone(),
-            menu_repair_markers_item.clone(),
-        ],
+    model.append_section(
+        None,
+        &section(&[
+            entry("new-from-template", &menu_new_template_item, None),
+            entry("new-blank", &menu_new_item, None),
+        ]),
     );
-    menu_popover_box.append(&document_tools_btn);
-    menu_popover_box.append(&Separator::new(Orientation::Horizontal));
-
-    // Save / versions: Save and Save As are everyday; the two ways to look
-    // back at older versions (local snapshots vs. git history) are related
-    // enough to share one flyout rather than each being its own row.
-    menu_popover_box.append(&menu_save_item);
-    menu_popover_box.append(&menu_save_as_item);
-    menu_popover_box.append(&menu_recover_item);
-    menu_popover_box.append(&menu_get_latest_item);
-    let version_history_btn = super::make_submenu_button(
-        "Version history",
-        &[
-            menu_snapshots_item.clone(),
-            menu_history_item.clone(),
-            menu_replace_with_online_item.clone(),
-        ],
+    model.append_section(
+        None,
+        &section(&[
+            entry("open", &menu_open_item, None),
+            entry("import", &menu_import_item, Some("ctrl+shift+i")),
+        ]),
     );
-    menu_popover_box.append(&version_history_btn);
-    menu_popover_box.append(&Separator::new(Orientation::Horizontal));
+    // Document tools: what acts on the current document but isn't an
+    // everyday action.
+    let document_tools = section(&[
+        entry("insert-table", &menu_table_item, None),
+        entry("hand-in-check", &menu_hand_in_check_item, None),
+        entry("tidy-references", &menu_tidy_refs_item, None),
+        entry("ancient-index", &menu_scripture_index_item, None),
+        entry("ancient-helper", &menu_ancient_item, None),
+        entry("citations", &menu_refs_item, None),
+        entry("change-style", &menu_reapply_template_item, None),
+        entry("file-map", &menu_depgraph_item, None),
+        entry("repair-template", &menu_repair_markers_item, None),
+    ]);
+    model.append_section(None, &{
+        let m = gtk4::gio::Menu::new();
+        m.append_submenu(Some("Document tools"), &document_tools);
+        m
+    });
+    // Save and versions.
+    let version_history = section(&[
+        entry("saved-versions", &menu_snapshots_item, None),
+        entry("online-history", &menu_history_item, None),
+        entry("replace-with-online", &menu_replace_with_online_item, None),
+    ]);
+    let save_section = section(&[
+        entry("save", &menu_save_item, Some(&kb.save)),
+        entry("save-as", &menu_save_as_item, Some(&kb.save_as)),
+        entry("recover", &menu_recover_item, None),
+        entry("get-latest", &menu_get_latest_item, None),
+    ]);
+    save_section.append_submenu(Some("Version history"), &version_history);
+    model.append_section(None, &save_section);
+    // Export & print.
+    let export_print = section(&[
+        entry("export", &menu_export_item, None),
+        entry("export-web", &menu_export_web_item, None),
+        entry("export-writing-history", &menu_writing_history_item, None),
+        entry("print", &menu_print_item, Some("ctrl+p")),
+    ]);
+    model.append_section(None, &{
+        let m = gtk4::gio::Menu::new();
+        m.append_submenu(Some("Export & print"), &export_print);
+        m
+    });
+    // Settings, and the editor's own switches (filled once editor_pane
+    // exists — it owns those buttons and their state).
+    let settings_section = section(&[entry("settings", &menu_settings_item, None)]);
+    let editor_switches = gtk4::gio::MenuItem::new(None, None);
+    editor_switches.set_attribute_value("custom", Some(&"editor-switches".to_variant()));
+    settings_section.append_item(&editor_switches);
+    model.append_section(None, &settings_section);
+    // Help & about.
+    let help_about = section(&[
+        entry("writing-stats", &menu_writing_stats_item, None),
+        entry("help", &menu_help_item, Some("ctrl+?")),
+        entry("shortcuts", &menu_shortcuts_item, Some(&kb.shortcuts_help)),
+        entry(
+            "what-things-do",
+            &menu_what_things_do_item,
+            Some(&kb.help_overlay),
+        ),
+        entry("tour", &menu_take_tour_item, None),
+        entry("whats-new", &menu_whats_new_item, None),
+        entry("about", &menu_about_item, None),
+    ]);
+    model.append_section(None, &{
+        let m = gtk4::gio::Menu::new();
+        m.append_submenu(Some("Help & about"), &help_about);
+        m
+    });
 
-    // Export & print: three ways of getting the document out of Zerkalo,
-    // grouped under one flyout instead of three top-level rows.
-    let export_print_btn = super::make_submenu_button(
-        "Export & print",
-        &[
-            menu_export_item.clone(),
-            menu_export_web_item.clone(),
-            menu_writing_history_item.clone(),
-            menu_print_item.clone(),
-        ],
-    );
-    menu_popover_box.append(&export_print_btn);
-    menu_popover_box.append(&Separator::new(Orientation::Horizontal));
-    // App
-    menu_settings_item.set_tooltip_text(Some(
-        "App preferences — including the font the editor text is displayed in",
-    ));
-    menu_popover_box.append(&menu_settings_item);
-    // Filled once editor_pane exists — it owns the buttons and their state.
     let gost_menu_slot = GtkBox::new(Orientation::Vertical, 0);
-    menu_popover_box.append(&gost_menu_slot);
-    menu_popover_box.append(&Separator::new(Orientation::Horizontal));
-
-    // Help & about: What's new and Writing stats are both "look at
-    // information about the app or your work," the same drawer as
-    // About/Help/Shortcuts, rather than reading as settings — and none of
-    // these are everyday actions, so one flyout replaces five top-level rows.
-    let help_about_btn = super::make_submenu_button(
-        "Help & about",
-        &[
-            menu_writing_stats_item.clone(),
-            menu_help_item.clone(),
-            menu_shortcuts_item.clone(),
-            menu_what_things_do_item.clone(),
-            menu_take_tour_item.clone(),
-            menu_whats_new_item.clone(),
-            menu_about_item.clone(),
-        ],
-    );
-    menu_popover_box.append(&help_about_btn);
-
-    let menu_popover = Popover::new();
-    menu_popover.set_child(Some(&menu_popover_box));
+    let popover_menu = gtk4::PopoverMenu::from_model(Some(&model));
+    popover_menu.add_child(&gost_menu_slot, "editor-switches");
+    let menu_popover: Popover = popover_menu.upcast();
     let menu_btn = MenuButton::new();
     menu_btn.set_icon_name("open-menu-symbolic");
     menu_btn.set_tooltip_text(Some("Main menu"));
     menu_btn.update_property(&[gtk4::accessible::Property::Label("Main menu")]);
     menu_btn.add_css_class("flat");
+    menu_btn.insert_action_group("menu", Some(&actions));
     menu_btn.set_popover(Some(&menu_popover));
 
     // Header end section layout (left → right):

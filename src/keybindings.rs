@@ -20,6 +20,8 @@ pub struct Keybindings {
     pub prev_tab: String,
     #[serde(default = "default_add_ref")]
     pub add_reference: String,
+    #[serde(default = "default_save_as")]
+    pub save_as: String,
     #[serde(default = "default_git_sync")]
     pub git_sync: String,
     #[serde(default = "default_command_palette")]
@@ -41,6 +43,7 @@ impl Default for Keybindings {
             next_tab: default_next_tab(),
             prev_tab: default_prev_tab(),
             add_reference: default_add_ref(),
+            save_as: default_save_as(),
             git_sync: default_git_sync(),
             command_palette: default_command_palette(),
             shortcuts_help: default_shortcuts_help(),
@@ -73,8 +76,68 @@ fn default_prev_tab() -> String {
 fn default_add_ref() -> String {
     "ctrl+shift+r".to_string()
 }
-fn default_git_sync() -> String {
+/// Ctrl+Shift+S is Save As everywhere else on GNOME, so it is here too.
+fn default_save_as() -> String {
     "ctrl+shift+s".to_string()
+}
+/// B for backup. It used to be Ctrl+Shift+S, which surprised anyone reaching
+/// for Save As by reflex with a push online.
+fn default_git_sync() -> String {
+    "ctrl+shift+b".to_string()
+}
+
+/// The keybindings file Zerkalo wrote before Save As had a key. A file still
+/// word for word this was never edited, so it takes the new defaults.
+const OLD_DEFAULT_FILE: &str = "# Zerkalo keybindings — edit keys using format \"ctrl+shift+x\"\n\
+     # Valid modifiers: ctrl, shift, alt\n\
+     # Use lowercase key names: a-z, 0-9, f1-f12, tab, etc.\n\
+     \n\
+     save = \"ctrl+s\"\n\
+     compile = \"ctrl+shift+p\"\n\
+     find = \"ctrl+f\"\n\
+     quit = \"ctrl+q\"\n\
+     next_tab = \"ctrl+tab\"\n\
+     prev_tab = \"ctrl+shift+tab\"\n\
+     add_reference = \"ctrl+shift+r\"\n\
+     git_sync = \"ctrl+shift+s\"\n\
+     command_palette = \"ctrl+k\"\n\
+     shortcuts_help = \"ctrl+shift+h\"\n";
+
+const DEFAULT_FILE: &str = "# Zerkalo keybindings — edit keys using format \"ctrl+shift+x\"\n\
+     # Valid modifiers: ctrl, shift, alt\n\
+     # Use lowercase key names: a-z, 0-9, f1-f12, tab, etc.\n\
+     \n\
+     save = \"ctrl+s\"\n\
+     save_as = \"ctrl+shift+s\"\n\
+     compile = \"ctrl+shift+p\"\n\
+     find = \"ctrl+f\"\n\
+     quit = \"ctrl+q\"\n\
+     next_tab = \"ctrl+tab\"\n\
+     prev_tab = \"ctrl+shift+tab\"\n\
+     add_reference = \"ctrl+shift+r\"\n\
+     git_sync = \"ctrl+shift+b\"\n\
+     command_palette = \"ctrl+k\"\n\
+     shortcuts_help = \"ctrl+shift+h\"\n";
+
+/// Reads a keybindings file. A key given to two things keeps the one the
+/// person chose, so Save As stays off a key their file gives to backing up.
+fn parse(text: &str) -> Option<Keybindings> {
+    let mut kb: Keybindings = toml::from_str(text).ok()?;
+    let chosen_save_as = text.lines().any(|l| l.trim_start().starts_with("save_as"));
+    if !chosen_save_as
+        && [
+            &kb.save,
+            &kb.git_sync,
+            &kb.compile,
+            &kb.find,
+            &kb.add_reference,
+        ]
+        .iter()
+        .any(|k| k.eq_ignore_ascii_case(&kb.save_as))
+    {
+        kb.save_as.clear();
+    }
+    Some(kb)
 }
 fn default_command_palette() -> String {
     "ctrl+k".to_string()
@@ -90,7 +153,11 @@ impl Keybindings {
     pub fn load() -> Self {
         let path = keybindings_path();
         if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(kb) = toml::from_str::<Keybindings>(&text) {
+            if text == OLD_DEFAULT_FILE {
+                let _ = crate::error::atomic_write(&path, DEFAULT_FILE.as_bytes());
+                return Self::default();
+            }
+            if let Some(kb) = parse(&text) {
                 return kb;
             }
         }
@@ -105,23 +172,7 @@ impl Keybindings {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(
-            &path,
-            "# Zerkalo keybindings — edit keys using format \"ctrl+shift+x\"\n\
-             # Valid modifiers: ctrl, shift, alt\n\
-             # Use lowercase key names: a-z, 0-9, f1-f12, tab, etc.\n\
-             \n\
-             save = \"ctrl+s\"\n\
-             compile = \"ctrl+shift+p\"\n\
-             find = \"ctrl+f\"\n\
-             quit = \"ctrl+q\"\n\
-             next_tab = \"ctrl+tab\"\n\
-             prev_tab = \"ctrl+shift+tab\"\n\
-             add_reference = \"ctrl+shift+r\"\n\
-             git_sync = \"ctrl+shift+s\"\n\
-             command_palette = \"ctrl+k\"\n\
-             shortcuts_help = \"ctrl+shift+h\"\n",
-        );
+        let _ = std::fs::write(&path, DEFAULT_FILE);
     }
 }
 
@@ -171,8 +222,45 @@ pub fn display_binding(binding: &str) -> String {
         .join("+")
 }
 
+/// The binding as a GTK accelerator (`"ctrl+shift+s"` → `"<Control><Shift>s"`),
+/// for showing a shortcut beside a menu item. `None` for an empty binding.
+pub fn gtk_accel(binding: &str) -> Option<String> {
+    let (ctrl, shift, alt, key) = parse_key(binding.trim())?;
+    let key = match key.as_str() {
+        "" => return None,
+        "?" => "question".to_string(),
+        "/" => "slash".to_string(),
+        "," => "comma".to_string(),
+        "." => "period".to_string(),
+        ";" => "semicolon".to_string(),
+        "`" => "grave".to_string(),
+        "=" => "equal".to_string(),
+        "-" => "minus".to_string(),
+        "tab" => "Tab".to_string(),
+        "esc" | "escape" => "Escape".to_string(),
+        "enter" | "return" => "Return".to_string(),
+        "space" => "space".to_string(),
+        k if k.len() > 1 && k.starts_with('f') && k[1..].chars().all(|c| c.is_ascii_digit()) => {
+            k.to_uppercase()
+        }
+        k => k.to_string(),
+    };
+    let mut out = String::new();
+    if ctrl {
+        out.push_str("<Control>");
+    }
+    if shift {
+        out.push_str("<Shift>");
+    }
+    if alt {
+        out.push_str("<Alt>");
+    }
+    out.push_str(&key);
+    Some(out)
+}
+
 /// Fills `{save}`, `{compile}`, `{find}`, `{quit}`, `{next_tab}`, `{prev_tab}`,
-/// `{add_reference}`, `{git_sync}`, `{palette}`, `{shortcuts_help}` and
+/// `{add_reference}`, `{save_as}`, `{git_sync}`, `{palette}`, `{shortcuts_help}` and
 /// `{help_overlay}` in `text` with the keys actually bound to them, so a label
 /// never names a key that no longer does what it says. Bindings are read once
 /// per run — they only take effect at start-up anyway — and each distinct text
@@ -207,6 +295,7 @@ fn fill(text: &str, kb: &Keybindings) -> String {
         ("{next_tab}", d(&kb.next_tab)),
         ("{prev_tab}", d(&kb.prev_tab)),
         ("{add_reference}", d(&kb.add_reference)),
+        ("{save_as}", d(&kb.save_as)),
         ("{git_sync}", d(&kb.git_sync)),
         ("{palette}", d(&kb.command_palette)),
         ("{shortcuts_help}", d(&kb.shortcuts_help)),
@@ -247,6 +336,9 @@ pub fn matches_binding(
     let Some((ctrl, shift, alt, key_name)) = parse_key(binding) else {
         return false;
     };
+    if key_name.is_empty() {
+        return false;
+    }
     if ctrl != pressed_ctrl || shift != pressed_shift || alt != pressed_alt {
         return false;
     }
@@ -382,6 +474,36 @@ mod tests {
     }
 
     #[test]
+    fn save_as_gives_way_to_a_key_the_file_already_uses() {
+        let kept = parse("git_sync = \"ctrl+shift+s\"\n").unwrap();
+        assert_eq!(kept.git_sync, "ctrl+shift+s");
+        assert_eq!(kept.save_as, "");
+        let chosen = parse("save_as = \"ctrl+shift+s\"\n").unwrap();
+        assert_eq!(chosen.save_as, "ctrl+shift+s");
+        assert_eq!(chosen.git_sync, "ctrl+shift+b");
+        let fresh: Keybindings = toml::from_str(DEFAULT_FILE).unwrap();
+        assert_eq!(fresh.save_as, "ctrl+shift+s");
+        assert_eq!(fresh.git_sync, "ctrl+shift+b");
+        let old: Keybindings = toml::from_str(OLD_DEFAULT_FILE).unwrap();
+        assert_eq!(old.git_sync, "ctrl+shift+s");
+    }
+
+    #[test]
+    fn gtk_accelerators_follow_the_bindings() {
+        assert_eq!(
+            gtk_accel("ctrl+shift+s").as_deref(),
+            Some("<Control><Shift>s")
+        );
+        assert_eq!(gtk_accel("f1").as_deref(), Some("F1"));
+        assert_eq!(gtk_accel("ctrl+?").as_deref(), Some("<Control>question"));
+        assert_eq!(
+            gtk_accel("ctrl+alt+tab").as_deref(),
+            Some("<Control><Alt>Tab")
+        );
+        assert_eq!(gtk_accel(""), None);
+    }
+
+    #[test]
     fn shown_fills_each_placeholder_with_the_bound_key() {
         let kb = Keybindings {
             git_sync: "ctrl+alt+b".into(),
@@ -420,6 +542,7 @@ mod tests {
             &defaults.next_tab,
             &defaults.prev_tab,
             &defaults.add_reference,
+            &defaults.save_as,
             &defaults.git_sync,
             &defaults.command_palette,
             &defaults.shortcuts_help,

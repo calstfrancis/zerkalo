@@ -73,6 +73,7 @@ struct PaletteTargets {
     settings: Button,
     template: Button,
     save: Button,
+    save_as: Button,
     sidebar: Button,
     get_latest: Button,
     recover: Button,
@@ -2965,6 +2966,7 @@ impl AppWindow {
                 settings: menus.menu_settings_item,
                 template: menus.menu_new_template_item,
                 save: menus.menu_save_item,
+                save_as: menus.menu_save_as_item,
                 sidebar: sidebar_btn,
                 get_latest: menus.menu_get_latest_item,
                 recover: menus.menu_recover_item,
@@ -2982,6 +2984,7 @@ impl AppWindow {
         let preview = self.preview_pane.clone();
         let window = self.window.clone();
         let sync = self.sync_btn.clone();
+        let save_as = self.menu_actions.save_as.clone();
         let search = self.search_panel.clone();
         let f6_areas = {
             let ft = self.file_tree.clone();
@@ -3275,6 +3278,10 @@ impl AppWindow {
                 return glib::Propagation::Stop;
             }
 
+            if matches_binding(&kb.save_as, ctrl, shift, alt, key) {
+                save_as.emit_clicked();
+                return glib::Propagation::Stop;
+            }
             if matches_binding(&kb.save, ctrl, shift, alt, key) {
                 if let Some(path) = menus::save_active(&editor, &preview, &snapshot_root) {
                     if let Some(worker) = library_worker_for_key.borrow().as_ref() {
@@ -3985,6 +3992,7 @@ fn show_dynamic_shortcuts_window(
         "Editing\n\
          \u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\n\
          Save                {save}\n\
+         Save as             {save_as}\n\
          Find / next match   {find}\n\
          Find & replace      {replace}\n\
          Next tab            {next_tab}\n\
@@ -4007,6 +4015,7 @@ fn show_dynamic_shortcuts_window(
          Quit                {quit}\n\n\
          Keybindings file: ~/.config/zerkalo/keybindings.toml",
         save = d(&kb.save),
+        save_as = d(&kb.save_as),
         find = d(&kb.find),
         replace = d(&kb.replace),
         next_tab = d(&kb.next_tab),
@@ -4357,7 +4366,7 @@ fn build_hamburger_menu_items() -> HamburgerItems {
         menu_new_item: make_menu_item("New blank document…", None),
         menu_open_item: make_menu_item("Open file…", None),
         menu_save_item: make_menu_item("Save", Some(&d(&kb.save))),
-        menu_save_as_item: make_menu_item("Save as…", None),
+        menu_save_as_item: make_menu_item("Save as…", Some(&d(&kb.save_as))),
         menu_get_latest_item: {
             let item = make_menu_item("Get latest from GitHub", None);
             item.set_tooltip_text(Some(
@@ -4404,6 +4413,17 @@ fn build_hamburger_menu_items() -> HamburgerItems {
     }
 }
 
+/// The words on a row made by `make_menu_item`, for the menu item that
+/// stands for it.
+fn menu_item_label(button: &Button) -> String {
+    button
+        .child()
+        .and_then(|row| row.first_child())
+        .and_then(|label| label.downcast::<Label>().ok())
+        .map(|label| label.text().to_string())
+        .unwrap_or_default()
+}
+
 /// Build a hamburger-menu row: label flush-left, optional shortcut dim-right.
 fn make_menu_item(label: &str, shortcut: Option<&str>) -> Button {
     let btn = Button::new();
@@ -4428,46 +4448,6 @@ fn make_menu_item(label: &str, shortcut: Option<&str>) -> Button {
     }
 
     btn.set_child(Some(&row));
-    btn
-}
-
-/// Build a hamburger-menu row that opens a nested flyout of related items on
-/// click, for clusters of rarely-used or narrowly-scoped actions that would
-/// otherwise clutter the top-level menu (e.g. "Export & print" holding
-/// Export/Export for web/Print). Styled to match `make_menu_item` — flush-left
-/// label — with a trailing chevron instead of a shortcut. Reuses the passed-in
-/// buttons as-is, so click handlers and `set_sensitive` calls wired against
-/// them elsewhere keep working unchanged regardless of which popover they end
-/// up inside.
-fn make_submenu_button(label: &str, items: &[Button]) -> gtk4::MenuButton {
-    let row = GtkBox::new(Orientation::Horizontal, 0);
-    row.set_margin_start(4);
-    row.set_margin_end(6);
-
-    let name_lbl = Label::new(Some(label));
-    name_lbl.set_halign(Align::Start);
-    name_lbl.set_hexpand(true);
-    row.append(&name_lbl);
-
-    let chevron = gtk4::Image::from_icon_name("go-next-symbolic");
-    chevron.add_css_class("dim-label");
-    row.append(&chevron);
-
-    let sub_box = GtkBox::new(Orientation::Vertical, 0);
-    sub_box.set_margin_top(4);
-    sub_box.set_margin_bottom(4);
-    sub_box.set_width_request(240);
-    for item in items {
-        sub_box.append(item);
-    }
-
-    let sub_popover = gtk4::Popover::new();
-    sub_popover.set_child(Some(&sub_box));
-
-    let btn = gtk4::MenuButton::new();
-    btn.add_css_class("flat");
-    btn.set_child(Some(&row));
-    btn.set_popover(Some(&sub_popover));
     btn
 }
 
