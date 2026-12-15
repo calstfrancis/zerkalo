@@ -62,6 +62,8 @@ pub struct Tour {
     /// finishes. See its doc comment for the full explanation.
     laying_out: Cell<bool>,
     relayout_pending: Cell<bool>,
+    /// Where keyboard focus was when the tour started, to go back to after.
+    focus_before: RefCell<Option<glib::WeakRef<gtk4::Widget>>>,
 }
 
 impl Tour {
@@ -111,6 +113,7 @@ impl Tour {
             on_finished: RefCell::new(None),
             laying_out: Cell::new(false),
             relayout_pending: Cell::new(false),
+            focus_before: RefCell::new(None),
         });
 
         {
@@ -134,6 +137,19 @@ impl Tour {
         {
             let this_c = this.clone();
             this.area.connect_resize(move |_, _, _| this_c.relayout());
+        }
+        // Escape ends the tour, as Skip does.
+        {
+            let this_c = this.clone();
+            let keys = gtk4::EventControllerKey::new();
+            keys.connect_key_pressed(move |_, key, _, _| {
+                if key == gtk4::gdk::Key::Escape && this_c.is_shown() {
+                    this_c.finish();
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            });
+            this.bubble.add_controller(keys);
         }
 
         this
@@ -162,12 +178,22 @@ impl Tour {
         }
         *self.steps.borrow_mut() = steps;
         self.index.set(0);
+        if !self.is_shown() {
+            *self.focus_before.borrow_mut() = self
+                .root
+                .root()
+                .and_then(|r| r.focus())
+                .map(|w| w.downgrade());
+        }
         self.coach.set_visible(true);
         // Laying out here would measure a layer GTK hasn't allocated yet —
         // the bubble would be placed against a zero-sized window and stay
         // invisible. The idle callback runs after the layout pass.
         let this = self.clone();
-        glib::idle_add_local_once(move || this.show_step());
+        glib::idle_add_local_once(move || {
+            this.show_step();
+            this.next_btn.grab_focus();
+        });
     }
 
     /// Ends the tour, however it ended — Skip, Done on the last step, or the
@@ -178,6 +204,14 @@ impl Tour {
         }
         self.coach.set_visible(false);
         self.steps.borrow_mut().clear();
+        if let Some(widget) = self
+            .focus_before
+            .borrow_mut()
+            .take()
+            .and_then(|w| w.upgrade())
+        {
+            widget.grab_focus();
+        }
         if let Some(f) = self.on_finished.borrow().as_ref() {
             f();
         }
@@ -220,6 +254,12 @@ impl Tour {
         self.back_btn.set_sensitive(has_back);
         self.next_btn
             .set_label(if is_last { "Done" } else { "Next" });
+        // Focus stays on Next as the steps change, so a screen reader is told
+        // each new step outright.
+        crate::ui::a11y::announce(
+            &self.root,
+            &format!("Tour, step {step_text}. {title}. {body}"),
+        );
         self.relayout();
     }
 

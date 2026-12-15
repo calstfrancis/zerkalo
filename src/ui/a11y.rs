@@ -79,6 +79,12 @@ pub fn announce(widget: &impl IsA<gtk4::Widget>, text: &str) {
             Some(root) => root.upcast(),
             None => widget.clone().upcast(),
         };
+        // GTK 4.14's fallback context (used when there is no accessibility
+        // bus, as in a bare session or under GTK_A11Y=test) has no announce
+        // function and calling it crashes; only the AT-SPI context speaks.
+        if !speaks(&target) {
+            return;
+        }
         let accessible = &target;
         // SAFETY: a live GtkAccessible and a valid C string; 1 is
         // GTK_ACCESSIBLE_ANNOUNCEMENT_PRIORITY_MEDIUM.
@@ -86,6 +92,17 @@ pub fn announce(widget: &impl IsA<gtk4::Widget>, text: &str) {
     }
     #[cfg(not(unix))]
     let _ = (widget, text);
+}
+
+/// Whether `accessible` is read by a screen reader over AT-SPI, the one
+/// accessibility context in GTK 4.14 that can announce.
+#[cfg(unix)]
+fn speaks(accessible: &gtk4::Accessible) -> bool {
+    accessible
+        .at_context()
+        .type_()
+        .name()
+        .eq_ignore_ascii_case("GtkAtSpiContext")
 }
 
 #[cfg(test)]

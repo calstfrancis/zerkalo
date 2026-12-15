@@ -52,8 +52,23 @@ impl Say for adw::ToastOverlay {
             seconds_for(words, toast.button_label().is_some())
         });
         remember(&text);
+        speak(self, &text);
         self.add_toast(toast);
     }
+}
+
+/// Has a screen reader say a toast. libadwaita 1.7 (GNOME 48) and later do
+/// this themselves; earlier ones show the toast without a word, so a message
+/// that a file couldn't be saved passed a blind writer by.
+fn speak(overlay: &adw::ToastOverlay, text: &str) {
+    if !text.is_empty() && !toasts_spoken_by_libadwaita(adw::major_version(), adw::minor_version())
+    {
+        crate::ui::a11y::announce(overlay, text);
+    }
+}
+
+fn toasts_spoken_by_libadwaita(major: u32, minor: u32) -> bool {
+    (major, minor) >= (1, 7)
 }
 
 /// A readout that the next one replaces straight away — "Text size 14" while
@@ -67,6 +82,7 @@ pub fn say_briefly(overlay: &adw::ToastOverlay, text: &str) {
         let t = adw::Toast::new(text);
         t.set_timeout(2);
         *b.borrow_mut() = Some(t.clone());
+        speak(overlay, text);
         overlay.add_toast(t);
     });
 }
@@ -148,6 +164,14 @@ pub fn show_recent(parent: &impl IsA<gtk4::Widget>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toasts_are_spoken_where_libadwaita_stays_silent() {
+        assert!(!toasts_spoken_by_libadwaita(1, 4));
+        assert!(!toasts_spoken_by_libadwaita(1, 6));
+        assert!(toasts_spoken_by_libadwaita(1, 7));
+        assert!(toasts_spoken_by_libadwaita(2, 0));
+    }
 
     #[test]
     fn longer_messages_stay_longer_within_limits() {

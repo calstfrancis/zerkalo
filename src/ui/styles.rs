@@ -35,6 +35,7 @@ const GLOBAL_CSS: &str = "\
     .help-bubble { background: #fafafa; border: 1px solid alpha(@accent_color, 0.55); \
                    border-radius: 10px; padding: 8px 10px; \
                    box-shadow: 0 2px 8px alpha(black, 0.35); } \
+    .help-bubble:focus-visible { outline: 3px solid @accent_color; outline-offset: 2px; } \
     .help-bubble-title { font-weight: bold; color: #1a1a1a; } \
     .help-bubble-body { font-size: 0.9em; color: alpha(#1a1a1a, 0.8); } \
     /* Symbolic icons render in the current foreground colour by default, \

@@ -78,6 +78,9 @@ pub struct HelpOverlay {
     /// the function that created it returns. Replaced wholesale on every
     /// `show()`, since a fresh entrance is the only time these run.
     entrance_animations: RefCell<Vec<adw::TimedAnimation>>,
+    /// Where keyboard focus was before the labels came up, to go back to when
+    /// they close without taking the person anywhere.
+    focus_before: RefCell<Option<glib::WeakRef<gtk4::Widget>>>,
 }
 
 impl HelpOverlay {
@@ -115,6 +118,7 @@ impl HelpOverlay {
             laying_out: Cell::new(false),
             relayout_pending: Cell::new(false),
             entrance_animations: RefCell::new(Vec::new()),
+            focus_before: RefCell::new(None),
         });
 
         {
@@ -124,13 +128,19 @@ impl HelpOverlay {
             });
         }
 
-        // Any click dismisses — the overlay is something you glance at, not
-        // something to navigate.
+        // A click on a label goes to the control it describes; a click
+        // anywhere else closes the labels.
         {
             let this_c = this.clone();
             let click = gtk4::GestureClick::new();
             click.set_button(0);
-            click.connect_pressed(move |_, _, _, _| this_c.hide());
+            click.connect_pressed(move |_, _, x, y| {
+                let picked = this_c.coach.pick(x, y, gtk4::PickFlags::DEFAULT);
+                match picked.and_then(|w| this_c.target_of(&w)) {
+                    Some(target) => this_c.go_to(&target),
+                    None => this_c.hide(),
+                }
+            });
             this.coach.add_controller(click);
         }
 
@@ -186,14 +196,56 @@ impl HelpOverlay {
         bubble.set_size_request(bw, -1);
         bubble.set_visible(false);
         self.fixed.put(&bubble, 0.0, 0.0);
-        self.targets.borrow_mut().push(Rc::new(Target {
+        let target = Rc::new(Target {
             widget: widget.clone().upcast(),
-            bubble,
+            bubble: bubble.clone(),
             bw: bw as f64,
             placed: Cell::new(None),
             anchor: Cell::new(None),
             self_captioned: Cell::new(false),
-        }));
+        });
+        // Enter or Space on a label goes to its control.
+        let keys = gtk4::EventControllerKey::new();
+        let weak = Rc::downgrade(&target);
+        let coach = self.coach.downgrade();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            use gtk4::gdk::Key;
+            if !matches!(key, Key::Return | Key::KP_Enter | Key::space) {
+                return glib::Propagation::Proceed;
+            }
+            if let (Some(target), Some(coach)) = (weak.upgrade(), coach.upgrade()) {
+                coach.set_visible(false);
+                focus_control(&target.widget);
+            }
+            glib::Propagation::Stop
+        });
+        bubble.add_controller(keys);
+        self.targets.borrow_mut().push(target);
+    }
+
+    /// The label `widget` is part of, if any.
+    fn target_of(&self, widget: &gtk4::Widget) -> Option<Rc<Target>> {
+        let mut at = Some(widget.clone());
+        while let Some(w) = at {
+            if let Some(t) = self
+                .targets
+                .borrow()
+                .iter()
+                .find(|t| t.bubble.upcast_ref::<gtk4::Widget>() == &w)
+            {
+                return Some(t.clone());
+            }
+            at = w.parent();
+        }
+        None
+    }
+
+    /// Closes the labels and puts keyboard focus on the control `target`
+    /// describes.
+    fn go_to(&self, target: &Target) {
+        self.coach.set_visible(false);
+        self.focus_before.borrow_mut().take();
+        focus_control(&target.widget);
     }
 
     pub fn is_shown(&self) -> bool {
@@ -201,6 +253,11 @@ impl HelpOverlay {
     }
 
     pub fn show(self: &Rc<Self>) {
+        *self.focus_before.borrow_mut() = self
+            .root
+            .root()
+            .and_then(|r| r.focus())
+            .map(|w| w.downgrade());
         self.coach.set_visible(true);
         // Laying out here would measure a layer GTK hasn't allocated yet —
         // every bubble would be placed against a zero-sized window and stay
@@ -210,7 +267,46 @@ impl HelpOverlay {
         glib::idle_add_local_once(move || {
             this.relayout();
             this.animate_entrance();
+            this.focus_first_label(20);
         });
+    }
+
+    /// Puts keyboard focus on the label nearest the top left, so Tab moves
+    /// from label to label and a screen reader starts reading at once. While
+    /// the window is still being sized no label has a place yet, so it tries
+    /// again shortly, a few times.
+    fn focus_first_label(self: &Rc<Self>, tries_left: u32) {
+        if !self.is_shown() {
+            return;
+        }
+        let first = self
+            .targets
+            .borrow()
+            .iter()
+            .filter_map(|t| t.placed.get().map(|p| (p, t.bubble.clone())))
+            .min_by(|a, b| {
+                (a.0 .1, a.0 .0)
+                    .partial_cmp(&(b.0 .1, b.0 .0))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .map(|(_, bubble)| bubble);
+        match first {
+            Some(bubble) => {
+                bubble.grab_focus();
+                crate::ui::a11y::announce(
+                    &self.root,
+                    "Labels shown. Tab moves between them, Enter goes to the control, Escape closes.",
+                );
+            }
+            None if tries_left > 0 => {
+                let this = self.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || {
+                    this.relayout();
+                    this.focus_first_label(tries_left - 1);
+                });
+            }
+            None => {}
+        }
     }
 
     /// Fades each placed bubble in with a short stagger, so a busy window's
@@ -263,7 +359,18 @@ impl HelpOverlay {
     }
 
     pub fn hide(&self) {
+        if !self.coach.is_visible() {
+            return;
+        }
         self.coach.set_visible(false);
+        if let Some(widget) = self
+            .focus_before
+            .borrow_mut()
+            .take()
+            .and_then(|w| w.upgrade())
+        {
+            widget.grab_focus();
+        }
     }
 
     pub fn toggle(self: &Rc<Self>) {
@@ -693,8 +800,27 @@ fn bubble_width_for(title: &str, body: &str) -> i32 {
     }
 }
 
+/// Focuses `widget`, or the first thing inside it that takes focus (a
+/// panel's list or text, say).
+fn focus_control(widget: &gtk4::Widget) {
+    if !(widget.is_focusable() && widget.grab_focus()) {
+        widget.child_focus(gtk4::DirectionType::TabForward);
+    }
+}
+
 fn bubble_widget(icon: Option<&str>, title: &str, body: &str) -> GtkBox {
-    let b = GtkBox::new(Orientation::Vertical, 2);
+    // A button to assistive technology, since Enter on it goes to the
+    // control it describes; Tab stops on it.
+    let b = GtkBox::builder()
+        .orientation(Orientation::Vertical)
+        .spacing(2)
+        .accessible_role(gtk4::AccessibleRole::Button)
+        .focusable(true)
+        .build();
+    b.update_property(&[
+        gtk4::accessible::Property::Label(title),
+        gtk4::accessible::Property::Description(body),
+    ]);
     b.add_css_class("help-bubble");
     b.set_halign(Align::Start);
     b.set_valign(Align::Start);
@@ -734,7 +860,7 @@ fn hint_pill() -> GtkBox {
     b.set_halign(Align::Start);
     b.set_valign(Align::Start);
     let lbl = Label::new(Some(crate::keybindings::shown(
-        "What things do — press {help_overlay}, Esc, or click anywhere to close",
+        "What things do — Tab moves between labels, Enter or a click goes to the control, {help_overlay} or Esc closes",
     )));
     b.append(&lbl);
     b
