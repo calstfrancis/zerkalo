@@ -3,6 +3,16 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.76.0] "Fair Copy" — 2026-12-16 — Duplicate under a name you choose
+
+### Added
+
+- **Duplicate…** makes a copy of a document under a name you choose. It's in the file list's right-click menu, the tab menu and the main menu, and the Library's document menu. The name box suggests "Title (copy)" and won't take an empty name, a name with a slash or other characters a file name can't hold, or a name that's already in use. The copy goes beside the original, keeps its comments and style, and is listed in the Library under its own name with the original's labels and projects. It opens as soon as it's made.
+
+### Changed
+
+- **Duplicate from a tab asks for a name.** It used to make "name copy.typ" without asking. If the document has unsaved changes, the copy gets them and the original stays as it was last saved.
+
 ## [0.75.0] "Clear Desk" — 2026-12-16 — Calmer, clearer screens
 
 ### Changed

@@ -1,15 +1,11 @@
-<!-- zerkalo-release: 0.75.0 -->
+<!-- zerkalo-release: 0.76.0 -->
 ### What's new
 
-Calmer, clearer screens.
+Duplicate under a name you choose.
 
-**One bar above the text.** Undo, redo and the formatting buttons share a single row. The heading path you're in and that section's word count now sit at the left end of the status bar; everything else in the status bar is where it was.
+**Duplicate…** makes a copy of a document and asks what to call it, suggesting "Title (copy)". It's in the file list's right-click menu, the tab menu, the main menu and the Library. Empty names, names a file can't have and names already in use are turned away before anything is written.
 
-**Style and Document template in the header.** Style is beside Library at the top left, with **Document template…** at the end of its menu. In a CV the header shows Template instead.
-
-**A quieter preview and sidebar.** Recompile is a ⟳ button on the preview bar, and its ⋯ menu holds when the preview updates and the cheatsheet panel. Compile time shows only when a compile is slow or fails. The outline's extra controls are in an options menu, the citation page box appears when you need it, and the tab bar hides while one document is open.
-
-**Fixes.** The preview page stays centred after a resize, the editor and preview keep their share when the window changes size, Help is no longer in a monospace font, and the file tree's close button has its icon.
+**The copy brings everything along.** It goes beside the original with its comments and style, and the Library lists it under its own name with the original's labels and projects. It opens as soon as it's made. Unsaved changes go into the copy, and the original stays as it was last saved.
 
 ---
 
