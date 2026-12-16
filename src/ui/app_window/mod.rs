@@ -804,6 +804,7 @@ impl AppWindow {
             what_things_do_action: what_things_do_action.clone(),
             take_tour_action: take_tour_action.clone(),
             library_window: library_window.clone(),
+            library: library.clone(),
             get_latest_btn: menus.menu_get_latest_item.clone(),
         };
 
@@ -1009,6 +1010,7 @@ impl AppWindow {
                 menus.menu_hand_in_check_item.clone(),
                 menus.menu_save_item.clone(),
                 menus.menu_save_as_item.clone(),
+                menus.menu_duplicate_item.clone(),
                 menus.menu_snapshots_item.clone(),
                 menus.menu_history_item.clone(),
                 menus.menu_export_web_item.clone(),
@@ -3973,6 +3975,7 @@ struct HamburgerItems {
     menu_open_item: Button,
     menu_save_item: Button,
     menu_save_as_item: Button,
+    menu_duplicate_item: Button,
     menu_get_latest_item: Button,
     menu_replace_with_online_item: Button,
     menu_snapshots_item: Button,
@@ -4050,6 +4053,13 @@ fn build_hamburger_menu_items() -> HamburgerItems {
         menu_open_item: make_menu_item(&tr("menu-open"), None),
         menu_save_item: make_menu_item(&tr("menu-save"), Some(&d(&kb.save))),
         menu_save_as_item: make_menu_item(&tr("menu-save-as"), Some(&d(&kb.save_as))),
+        menu_duplicate_item: {
+            let item = make_menu_item(&tr("menu-duplicate"), None);
+            item.set_tooltip_text(Some(
+                "Make a copy of this document under a name you choose, beside the original, with its comments, style, labels and projects.",
+            ));
+            item
+        },
         menu_get_latest_item: {
             let item = make_menu_item(&tr("menu-get-latest"), None);
             item.set_tooltip_text(Some(

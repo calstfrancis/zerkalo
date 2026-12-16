@@ -85,6 +85,29 @@ pub fn ask_document_name(
     suggested: &str,
     on_ok: impl Fn(PathBuf) + 'static,
 ) {
+    ask_document_name_with_hint(
+        parent,
+        dir,
+        heading,
+        confirm_label,
+        suggested,
+        "Saved in your Zerkalo folder and listed in the Library.",
+        on_ok,
+    );
+}
+
+/// `ask_document_name`, with the line shown under the box while the name is
+/// fine — for a document that doesn't land at the top of the Zerkalo folder,
+/// such as a copy made beside its original.
+pub fn ask_document_name_with_hint(
+    parent: &impl IsA<gtk4::Window>,
+    dir: &Path,
+    heading: &str,
+    confirm_label: &str,
+    suggested: &str,
+    ok_hint: &str,
+    on_ok: impl Fn(PathBuf) + 'static,
+) {
     let dlg = crate::ui::confirm::Alert::new(Some(parent), Some(heading), None);
     dlg.add_response("cancel", "Cancel");
     dlg.add_response("ok", confirm_label);
@@ -112,9 +135,10 @@ pub fn ask_document_name(
         let dlg = dlg.clone();
         let hint = hint.clone();
         let dir = dir.clone();
+        let ok_hint = ok_hint.to_string();
         move |text: &str| match document_path_for_name(&dir, text) {
             Ok(_) => {
-                hint.set_text("Saved in your Zerkalo folder and listed in the Library.");
+                hint.set_text(&ok_hint);
                 dlg.set_response_enabled("ok", true);
             }
             Err(msg) => {

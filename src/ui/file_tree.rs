@@ -21,6 +21,7 @@ pub struct FileTree {
     on_open: Callback<PathBuf>,
     on_new_file: Callback<String>,
     on_delete: Callback<PathBuf>,
+    on_duplicate: Callback<PathBuf>,
     on_new_folder: Callback<String>,
     on_new_chapter: Callback<String>,
     on_insert_include: Callback<PathBuf>,
@@ -171,6 +172,7 @@ impl FileTree {
         let on_open: Callback<PathBuf> = Rc::new(RefCell::new(None));
         let on_new_file: Callback<String> = Rc::new(RefCell::new(None));
         let on_delete: Callback<PathBuf> = Rc::new(RefCell::new(None));
+        let on_duplicate: Callback<PathBuf> = Rc::new(RefCell::new(None));
         let on_new_folder: Callback<String> = Rc::new(RefCell::new(None));
         let on_new_chapter: Callback<String> = Rc::new(RefCell::new(None));
         let on_insert_include: Callback<PathBuf> = Rc::new(RefCell::new(None));
@@ -229,6 +231,7 @@ impl FileTree {
             on_open,
             on_new_file,
             on_delete,
+            on_duplicate,
             on_new_folder,
             on_new_chapter,
             on_insert_include,
@@ -259,6 +262,10 @@ impl FileTree {
 
     pub fn set_on_delete(&self, f: impl Fn(PathBuf) + 'static) {
         *self.on_delete.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn set_on_duplicate(&self, f: impl Fn(PathBuf) + 'static) {
+        *self.on_duplicate.borrow_mut() = Some(Box::new(f));
     }
 
     pub fn set_on_new_chapter(&self, f: impl Fn(String) + 'static) {
@@ -590,8 +597,8 @@ impl FileTree {
         row.add_controller(drop_tgt);
     }
 
-    /// Attach a right-click gesture that shows a context menu with "Set as root file"
-    /// and "Delete".
+    /// Attach a right-click gesture that shows a context menu with "Set as root file",
+    /// "Duplicate…" and "Delete".
     fn attach_context_menu(&self, row: &ListBoxRow, file_path: &Path, filename: &str) {
         let popover = Popover::new();
         popover.set_has_arrow(false);
@@ -621,6 +628,12 @@ impl FileTree {
             "Make this file's functions/variables usable from the document at your cursor",
         ));
 
+        let dup_btn = Button::with_label("Duplicate…");
+        dup_btn.add_css_class("flat");
+        dup_btn.set_tooltip_text(Some(
+            "Make a copy of this file under a name you choose, beside the original",
+        ));
+
         let del_btn = Button::with_label("Delete");
         del_btn.add_css_class("destructive-action");
 
@@ -631,6 +644,7 @@ impl FileTree {
         btn_box.append(&set_root_btn);
         btn_box.append(&include_btn);
         btn_box.append(&import_btn);
+        btn_box.append(&dup_btn);
         btn_box.append(&del_btn);
         btn_box.append(&clear_root_btn);
         popover.set_child(Some(&btn_box));
@@ -665,6 +679,17 @@ impl FileTree {
             pop_for_import.popdown();
             if let Some(f) = import_cb.borrow().as_ref() {
                 f(path_import.clone());
+            }
+        });
+
+        // "Duplicate…" button
+        let pop_for_dup = popover.clone();
+        let path_dup = file_path.to_path_buf();
+        let dup_cb = self.on_duplicate.clone();
+        dup_btn.connect_clicked(move |_| {
+            pop_for_dup.popdown();
+            if let Some(f) = dup_cb.borrow().as_ref() {
+                f(path_dup.clone());
             }
         });
 

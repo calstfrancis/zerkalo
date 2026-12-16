@@ -103,7 +103,7 @@ impl EditorPane {
 
     /// Tab-bar behaviour: a page's state entry goes when the page does, unsaved
     /// changes are confirmed before a user-initiated close, and the right-click
-    /// menu (Duplicate / Close / Close Others / Close to the Right / Delete).
+    /// menu (Duplicate… / Close / Close Others / Close to the Right / Delete).
     pub(super) fn wire_tab_view(&self) {
         let view = self.notebook.view.clone();
 
@@ -156,7 +156,7 @@ impl EditorPane {
 
         let menu = gtk4::gio::Menu::new();
         let dup_section = gtk4::gio::Menu::new();
-        dup_section.append(Some("Duplicate"), Some("tab.duplicate"));
+        dup_section.append(Some("Duplicate…"), Some("tab.duplicate"));
         let close_section = gtk4::gio::Menu::new();
         close_section.append(Some("Close"), Some("tab.close"));
         close_section.append(Some("Close Others"), Some("tab.close-others"));
@@ -187,7 +187,9 @@ impl EditorPane {
             "duplicate",
             Box::new(|ep, page| {
                 if let Some(path) = ep.path_for_page(&page) {
-                    ep.duplicate_file(&path);
+                    if let Some(f) = ep.on_duplicate.borrow().as_ref() {
+                        f(path);
+                    }
                 }
             }),
         );
@@ -230,39 +232,6 @@ impl EditorPane {
             .iter()
             .find(|(_, t)| t.notebook_page.upcast_ref::<gtk4::Widget>() == &child)
             .map(|(p, _)| p.clone())
-    }
-
-    /// Writes a copy beside the original ("name copy.typ", "name copy 2.typ", …)
-    /// from what the tab currently shows, unsaved edits included, and opens it.
-    pub(super) fn duplicate_file(&self, path: &Path) {
-        let content = {
-            let st = self.state.borrow();
-            st.tabs.get(path).map(|t| {
-                let (s, e) = t.buffer.bounds();
-                t.buffer.text(&s, &e, true).to_string()
-            })
-        };
-        let Some(content) = content else { return };
-        let stem = path
-            .file_stem()
-            .and_then(|n| n.to_str())
-            .unwrap_or("untitled");
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| format!(".{e}"))
-            .unwrap_or_default();
-        let dir = path.parent().unwrap_or_else(|| Path::new("."));
-        let mut copy = dir.join(format!("{stem} copy{ext}"));
-        let mut n = 2;
-        while copy.exists() {
-            copy = dir.join(format!("{stem} copy {n}{ext}"));
-            n += 1;
-        }
-        match crate::error::atomic_write(&copy, content.as_bytes()) {
-            Ok(()) => self.open_file(copy, &content),
-            Err(e) => self.note_save_result(copy, Some(crate::error::io_reason(&e))),
-        }
     }
 
     pub(super) fn confirm_delete_file(&self, path: PathBuf) {

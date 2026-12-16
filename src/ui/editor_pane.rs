@@ -185,6 +185,9 @@ pub struct EditorPane {
     on_image_drop: Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>>,
     on_document_drop: Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>>,
     on_delete_file: Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>>,
+    /// The tab menu's Duplicate…: asks for the copy's name (the app window
+    /// supplies it, since it files the copy in the Library).
+    on_duplicate: Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>>,
     on_page_switch: Rc<RefCell<Option<Box<dyn Fn(String, PathBuf)>>>>,
     on_file_opened: Rc<RefCell<Option<Box<dyn Fn(PathBuf, String)>>>>,
     on_completion_needed: Rc<RefCell<Option<Box<dyn Fn(PathBuf, u32, u32)>>>>,
@@ -604,6 +607,7 @@ impl EditorPane {
         let on_document_drop: Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>> =
             Rc::new(RefCell::new(None));
         let on_delete_file: Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>> = Rc::new(RefCell::new(None));
+        let on_duplicate: Rc<RefCell<Option<Box<dyn Fn(PathBuf)>>>> = Rc::new(RefCell::new(None));
         let on_page_switch: Rc<RefCell<Option<Box<dyn Fn(String, PathBuf)>>>> =
             Rc::new(RefCell::new(None));
         let on_file_opened: Rc<RefCell<Option<Box<dyn Fn(PathBuf, String)>>>> =
@@ -714,6 +718,7 @@ impl EditorPane {
             on_image_drop,
             on_document_drop,
             on_delete_file,
+            on_duplicate,
             on_page_switch,
             on_file_opened,
             on_completion_needed,
@@ -1571,6 +1576,10 @@ impl EditorPane {
 
     pub fn set_on_delete_file(&self, f: impl Fn(PathBuf) + 'static) {
         *self.on_delete_file.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn set_on_duplicate(&self, f: impl Fn(PathBuf) + 'static) {
+        *self.on_duplicate.borrow_mut() = Some(Box::new(f));
     }
 
     pub fn set_on_page_switch(&self, f: impl Fn(String, PathBuf) + 'static) {

@@ -1910,6 +1910,27 @@ impl Library {
         Ok(())
     }
 
+    /// Gives `to` the labels and projects `from` has, so a copy of a document
+    /// is filed where its original is. Pinning, archiving and notes stay with
+    /// the original: they are about that document, not its contents.
+    pub fn copy_filing(&mut self, from: i64, to: i64) -> SqlResult<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "INSERT OR IGNORE INTO doc_labels (doc_id, label_id)
+             SELECT ?2, label_id FROM doc_labels WHERE doc_id = ?1",
+            params![from, to],
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO project_docs (project_id, doc_id, position)
+             SELECT pd.project_id, ?2,
+                    (SELECT COALESCE(MAX(position), -1) + 1 FROM project_docs
+                     WHERE project_id = pd.project_id)
+             FROM project_docs pd WHERE pd.doc_id = ?1",
+            params![from, to],
+        )?;
+        tx.commit()
+    }
+
     pub fn add_doc_to_project(&mut self, project_id: i64, doc_id: i64) -> SqlResult<()> {
         let next_pos: i64 = self.conn.query_row(
             "SELECT COALESCE(MAX(position), -1) + 1 FROM project_docs WHERE project_id = ?1",
@@ -3082,6 +3103,40 @@ mod tests {
 
         assert_eq!(lib.position_in_project(project, a).expect("pos"), Some(0));
         assert_eq!(lib.position_in_project(project, b).expect("pos"), Some(1));
+    }
+
+    #[test]
+    fn a_copy_is_filed_with_the_original_but_keeps_its_own_pin_and_notes() {
+        let (mut lib, work) = fixture();
+        let project = lib.create_project("Thesis").expect("project");
+        let other = lib.create_project("Sermons").expect("project");
+        let label = lib.create_label("Drafts").expect("label");
+        let (a, _) = add_doc(&mut lib, &work, "a.typ");
+        let (b, _) = add_doc(&mut lib, &work, "b.typ");
+        let (copy, _) = add_doc(&mut lib, &work, "a (copy).typ");
+        lib.add_doc_to_project(project, a).expect("add");
+        lib.add_doc_to_project(project, b).expect("add");
+        lib.add_labels(&[a], &[label]).expect("label");
+        lib.set_pinned(a, true).expect("pin");
+        lib.set_notes(a, Some("For Sunday")).expect("notes");
+
+        lib.copy_filing(a, copy).expect("copy filing");
+
+        assert_eq!(lib.label_memberships(&[copy]).expect("labels")[&label], 1);
+        assert_eq!(
+            lib.position_in_project(project, copy).expect("pos"),
+            Some(2)
+        );
+        assert_eq!(lib.position_in_project(other, copy).expect("pos"), None);
+        let copy_doc = lib.doc_by_id(copy).expect("doc").expect("present");
+        assert!(!copy_doc.pinned);
+        assert_eq!(copy_doc.notes, None);
+        // Doing it twice changes nothing.
+        lib.copy_filing(a, copy).expect("copy filing again");
+        assert_eq!(
+            lib.position_in_project(project, copy).expect("pos"),
+            Some(2)
+        );
     }
 
     #[test]

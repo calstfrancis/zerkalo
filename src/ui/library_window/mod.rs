@@ -76,6 +76,9 @@ pub struct LibraryWindow {
     /// "Move into Zerkalo folder…" on a document with an open tab, since
     /// nothing here retargets that tab's in-memory path.
     is_open: Rc<RefCell<Option<Box<dyn Fn(&Path) -> bool>>>>,
+    /// An open tab's text, unsaved edits included, so a copy made here is
+    /// what the person sees in the editor.
+    open_text: Rc<RefCell<Option<Box<dyn Fn(&Path) -> Option<String>>>>>,
     work_dir: PathBuf,
     config: Rc<RefCell<Config>>,
     view_mode: Rc<RefCell<ViewMode>>,
@@ -397,6 +400,7 @@ impl LibraryWindow {
             toast_overlay,
             on_open: Rc::new(RefCell::new(None)),
             is_open: Rc::new(RefCell::new(None)),
+            open_text: Rc::new(RefCell::new(None)),
             work_dir,
             config,
             view_mode: Rc::new(RefCell::new(if prefs.compact {
@@ -743,6 +747,10 @@ impl LibraryWindow {
 
     pub fn set_is_open<F: Fn(&Path) -> bool + 'static>(&self, f: F) {
         *self.is_open.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn set_open_text<F: Fn(&Path) -> Option<String> + 'static>(&self, f: F) {
+        *self.open_text.borrow_mut() = Some(Box::new(f));
     }
 
     pub fn refresh(&self) {

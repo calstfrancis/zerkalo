@@ -36,6 +36,7 @@ pub(super) struct Menus {
     pub(super) menu_ancient_item: Button,
     pub(super) menu_hand_in_check_item: Button,
     pub(super) menu_save_as_item: Button,
+    pub(super) menu_duplicate_item: Button,
     pub(super) menu_get_latest_item: Button,
     pub(super) menu_replace_with_online_item: Button,
     pub(super) menu_save_item: Button,
@@ -245,6 +246,7 @@ pub(super) fn build_header() -> HeaderWidgets {
         menu_ancient_item,
         menu_hand_in_check_item,
         menu_save_as_item,
+        menu_duplicate_item,
         menu_get_latest_item,
         menu_replace_with_online_item,
         menu_save_item,
@@ -336,6 +338,7 @@ pub(super) fn build_header() -> HeaderWidgets {
     let save_section = section(&[
         entry("save", &menu_save_item, Some(&kb.save)),
         entry("save-as", &menu_save_as_item, Some(&kb.save_as)),
+        entry("duplicate", &menu_duplicate_item, None),
         entry("recover", &menu_recover_item, None),
         entry("get-latest", &menu_get_latest_item, None),
     ]);
@@ -449,6 +452,7 @@ pub(super) fn build_header() -> HeaderWidgets {
             menu_ancient_item,
             menu_hand_in_check_item,
             menu_save_as_item,
+            menu_duplicate_item,
             menu_get_latest_item,
             menu_replace_with_online_item,
             menu_save_item,

@@ -74,6 +74,40 @@ pub(super) fn wire_file_tree(ctx: &FileTreeCtx) -> FileTree {
         });
     }
     {
+        let ft = file_tree.clone();
+        let win = ctx.window.clone();
+        let ep = ctx.editor_pane.clone();
+        let lib = ctx.library.clone();
+        let toast = ctx.toast_overlay.clone();
+        // One Duplicate… for the file list's right-click menu and the tab's.
+        let duplicate = Rc::new(move |path: PathBuf| {
+            let ft = ft.clone();
+            let ep_open = ep.clone();
+            let toast = toast.clone();
+            super::super::duplicate::ask_and_duplicate(
+                &win,
+                lib.clone(),
+                &path,
+                ep.content_of(&path),
+                move |copy| {
+                    ft.refresh();
+                    if let Ok(content) = std::fs::read_to_string(&copy) {
+                        ep_open.open_file(copy, &content);
+                    }
+                },
+                move |msg| {
+                    let t = adw::Toast::new(&msg);
+                    t.set_timeout(6);
+                    toast.say(t);
+                },
+            );
+        });
+        let for_tree = duplicate.clone();
+        file_tree.set_on_duplicate(move |path| for_tree(path));
+        ctx.editor_pane
+            .set_on_duplicate(move |path| duplicate(path));
+    }
+    {
         let root = ctx.project_root.clone();
         let ft = file_tree.clone();
         file_tree.set_on_new_folder(move |name| {

@@ -72,6 +72,7 @@ pub(super) struct MenuCtx {
     pub(super) what_things_do_action: Rc<RefCell<Option<Box<dyn Fn()>>>>,
     pub(super) take_tour_action: Rc<RefCell<Option<Box<dyn Fn()>>>>,
     pub(super) library_window: super::super::library_window::LibraryWindow,
+    pub(super) library: Rc<RefCell<crate::library::Library>>,
     pub(super) get_latest_btn: Button,
 }
 
@@ -724,6 +725,42 @@ pub(super) fn wire_document_menus(ctx: &MenuCtx, menus: &Menus) {
                     t.set_timeout(6);
                     toast_c.say(t);
                 }
+            },
+        );
+    });
+
+    // ── Menu: Duplicate ─────────────────────────────────────────────────
+
+    let window_for_dup = ctx.window.clone();
+    let editor_for_dup = ctx.editor_pane.clone();
+    let menu_popover_for_dup = ctx.menu_popover.clone();
+    let toast_for_dup = ctx.toast_overlay.clone();
+    let library_for_dup = ctx.library.clone();
+    let library_window_for_dup = ctx.library_window.clone();
+    menus.menu_duplicate_item.connect_clicked(move |_| {
+        menu_popover_for_dup.popdown();
+        let Some(path) = editor_for_dup.get_active_path() else {
+            return;
+        };
+        let text = editor_for_dup.content_of(&path);
+        let ep_c = editor_for_dup.clone();
+        let lw_c = library_window_for_dup.clone();
+        let toast_c = toast_for_dup.clone();
+        super::super::duplicate::ask_and_duplicate(
+            &window_for_dup,
+            library_for_dup.clone(),
+            &path,
+            text,
+            move |copy| {
+                if let Ok(content) = std::fs::read_to_string(&copy) {
+                    ep_c.open_file(copy, &content);
+                }
+                lw_c.refresh();
+            },
+            move |msg| {
+                let t = adw::Toast::new(&msg);
+                t.set_timeout(6);
+                toast_c.say(t);
             },
         );
     });

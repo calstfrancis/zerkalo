@@ -57,6 +57,32 @@ impl LibraryWindow {
         self.toast_overlay.say(t);
     }
 
+    /// Duplicate…: asks for the copy's name, makes it beside the original
+    /// (with the open tab's unsaved edits, if it's open), files it with the
+    /// original's labels and projects, and opens it.
+    pub(super) fn duplicate_doc_dialog(&self, doc: &crate::library::Document) {
+        let text = self.open_text.borrow().as_ref().and_then(|f| f(&doc.path));
+        let this = self.clone();
+        let trouble = self.clone();
+        crate::ui::duplicate::ask_and_duplicate(
+            &self.window,
+            self.library.clone(),
+            &doc.path,
+            text,
+            move |path| {
+                this.refresh();
+                if let Some(cb) = this.on_open.borrow().as_ref() {
+                    cb(path);
+                }
+            },
+            move |msg| {
+                let t = adw::Toast::new(&msg);
+                t.set_timeout(6);
+                trouble.toast_overlay.say(t);
+            },
+        );
+    }
+
     pub(super) fn new_document(&self) {
         let templates_dir = self.work_dir.join("Templates");
         let templates: Vec<std::path::PathBuf> = if templates_dir.is_dir() {

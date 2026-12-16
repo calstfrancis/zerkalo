@@ -79,6 +79,10 @@ pub(super) fn build_panels(
         library_window.set_is_open(move |path| ep.is_file_open(&path.to_path_buf()));
     }
     {
+        let ep = editor_pane.clone();
+        library_window.set_open_text(move |path| ep.content_of(path));
+    }
+    {
         let lw = library_window.clone();
         library_btn.connect_clicked(move |_| lw.toggle());
     }

@@ -83,6 +83,7 @@ impl LibraryWindow {
 
         add("open", Box::new(|t, d| t.open_doc_by_id(d.id)));
         add("rename", Box::new(|t, d| t.rename_doc_dialog(&d)));
+        add("duplicate", Box::new(|t, d| t.duplicate_doc_dialog(&d)));
         add("locate", Box::new(|t, d| t.locate_dialog(&d)));
         add("export", Box::new(|t, d| t.export_doc_dialog(&d)));
         add("organize", Box::new(|t, d| t.organize_from_row(d.id)));
@@ -189,6 +190,7 @@ impl LibraryWindow {
         if doc.path.exists() {
             open.append_item(&item("Open", "doc.open"));
             open.append_item(&item("Rename…", "doc.rename"));
+            open.append_item(&item("Duplicate…", "doc.duplicate"));
             open.append_item(&item("Export…", "doc.export"));
         } else {
             // Nothing to open or export until the file is found again.
