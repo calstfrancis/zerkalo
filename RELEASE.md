@@ -1,19 +1,15 @@
-<!-- zerkalo-release: 0.74.0 -->
+<!-- zerkalo-release: 0.75.0 -->
 ### What's new
 
-Ready to hand in, open to every reader.
+Calmer, clearer screens.
 
-**Hand in a Word file.** Export has a **Word to hand in** format that keeps your margins, line spacing, real footnotes, block quotations and page numbers. Every citation stays a Zotero citation, so a professor with Zotero's Word plugin can still change the style or edit one. Importing a Word file brings Zotero or Mendeley citations back as citations.
+**One bar above the text.** Undo, redo and the formatting buttons share a single row. The heading path you're in and that section's word count now sit at the left end of the status bar; everything else in the status bar is where it was.
 
-**PDFs for archiving and for screen readers.** Export can make PDF/A-2b, which many thesis offices ask for, accessible PDF/UA-1, or both. New documents carry their title and author.
+**Style and Document template in the header.** Style is beside Library at the top left, with **Document template…** at the end of its menu. In a CV the header shows Template instead.
 
-**Citing for theology.** SBL abbreviations for journals and series, **Build a note** for several sources in one footnote, quotations straight from what you highlighted in Kartoteka, `#src` for Josephus, Philo, rabbinic texts and the Fathers, **Tidy Bible references**, an index of ancient sources, and better Hebrew and Greek.
+**A quieter preview and sidebar.** Recompile is a ⟳ button on the preview bar, and its ⋯ menu holds when the preview updates and the cheatsheet panel. Compile time shows only when a compile is slow or fails. The outline's extra controls are in an options menu, the citation page box appears when you need it, and the tab bar hides while one document is open.
 
-**Check before handing in** looks for what a marker would notice: leftover notes, missing page numbers, narrow margins, incomplete sources and more.
-
-**Easier to use for everyone.** The main menu is a real menu, the labels (F1) and the tour work from the keyboard, messages and problems are spoken by a screen reader, the preview can be read aloud, and F6 moves between the main areas. **Simple layout** quiets the status bar, and questions and Settings now open inside the window.
-
-**Faster and steadier.** The preview draws only the pages you can see, backups can't overlap or hang, outside edits are noticed, and shortcuts work on a Russian keyboard layout. See the changelog for the full list.
+**Fixes.** The preview page stays centred after a resize, the editor and preview keep their share when the window changes size, Help is no longer in a monospace font, and the file tree's close button has its icon.
 
 ---
 
