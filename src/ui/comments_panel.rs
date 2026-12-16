@@ -61,7 +61,7 @@ impl CommentsPanel {
         header.set_margin_bottom(6);
         let title = Label::new(Some("Comments"));
         title.set_xalign(0.0);
-        title.add_css_class("heading");
+        title.add_css_class("fond-section-title");
         header.append(&title);
         let count_label = Label::new(None);
         count_label.add_css_class("caption");

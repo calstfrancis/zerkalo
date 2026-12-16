@@ -877,7 +877,8 @@ pub struct AnnotationTargets<'a> {
     pub preview_label: &'a Label,
     pub menu_btn: &'a gtk4::MenuButton,
     pub compile_btn: &'a gtk4::Button,
-    pub compile_mode_slot: &'a GtkBox,
+    /// The preview's ⋯ menu, which holds when the preview updates.
+    pub preview_options: &'a gtk4::MenuButton,
     pub outline: &'a GtkBox,
     pub citations: &'a GtkBox,
     pub editor: &'a GtkBox,
@@ -921,8 +922,8 @@ pub fn annotate_window(overlay: &HelpOverlay, t: &AnnotationTargets) {
     overlay.annotate_with_icon(
         t.style_btn,
         "document-edit-symbolic",
-        "Template",
-        "Title, author, margins, fonts and citation style — everything about how the document is set out.",
+        "Style",
+        "The citation and heading style. Document template… at the end of its menu sets the title, author, margins and fonts.",
     );
     overlay.annotate_with_icon(
         t.sync_btn,
@@ -946,9 +947,9 @@ pub fn annotate_window(overlay: &HelpOverlay, t: &AnnotationTargets) {
         "Builds the preview again. Normally it happens on its own; this is for when you want it now.",
     );
     overlay.annotate(
-        t.compile_mode_slot,
-        "When to re-draw",
-        "Whether the page rebuilds as you type, only when you save, or only when you ask.",
+        t.preview_options,
+        "Preview options",
+        "When the page re-draws (by itself as you type, or when you ask), the cheatsheet, and more.",
     );
     overlay.annotate_with_icon(
         t.preview_label,

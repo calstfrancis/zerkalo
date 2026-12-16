@@ -41,7 +41,6 @@ pub(super) struct StatusBar {
     pub(super) goal_ring: DrawingArea,
     pub(super) version_btn: Button,
     pub(super) breadcrumb_label: Label,
-    pub(super) breadcrumb_bar: GtkBox,
 }
 
 pub(super) fn build_status_bar() -> StatusBar {
@@ -63,11 +62,13 @@ pub(super) fn build_status_bar() -> StatusBar {
     let gost_row = GtkBox::new(Orientation::Horizontal, 0);
     gost_row.set_margin_start(4);
     gost_row.set_margin_end(6);
+    gost_row.append(&menu_check());
     gost_row.append(&gost_label);
 
     let gost_btn = Button::new();
     gost_btn.set_child(Some(&gost_row));
     gost_btn.add_css_class("flat");
+    gost_btn.add_css_class("zerkalo-menu-row");
     gost_btn.set_tooltip_text(super::toggle_tip("GOST type B font", false).as_deref());
 
     // Matches gost_label above and make_menu_item()'s rows: this button is
@@ -81,11 +82,13 @@ pub(super) fn build_status_bar() -> StatusBar {
     let autocorrect_row = GtkBox::new(Orientation::Horizontal, 0);
     autocorrect_row.set_margin_start(4);
     autocorrect_row.set_margin_end(6);
+    autocorrect_row.append(&menu_check());
     autocorrect_row.append(&autocorrect_label);
 
     let autocorrect_btn = Button::new();
     autocorrect_btn.set_child(Some(&autocorrect_row));
     autocorrect_btn.add_css_class("flat");
+    autocorrect_btn.add_css_class("zerkalo-menu-row");
     autocorrect_btn.set_tooltip_text(super::toggle_tip("Autocorrect", false).as_deref());
     autocorrect_btn.update_property(&[gtk4::accessible::Property::Label("Autocorrect")]);
 
@@ -409,8 +412,22 @@ pub(super) fn build_status_bar() -> StatusBar {
     // queue up out of its way.
     // Search sits on the left, beside the save state (app_window puts
     // "writing history" between the two), where the eye already is.
+
+    // Where the cursor is ("Intro › Methods") and that section's word count.
+    // These used to head a row of their own above the formatting bar; they
+    // now sit at the left of the status bar so the editor has one bar on top.
+    let breadcrumb_label = Label::new(Some(""));
+    breadcrumb_label.add_css_class("dim-label");
+    breadcrumb_label.add_css_class("caption");
+    breadcrumb_label.set_margin_start(8);
+    breadcrumb_label.set_max_width_chars(32);
+    breadcrumb_label.set_xalign(0.0);
+    breadcrumb_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+
     status_bar.append(&safe_btn);
     status_bar.append(&search_btn);
+    status_bar.append(&breadcrumb_label);
+    status_bar.append(&section_wc_label);
     status_bar.append(&lsp_status_label);
     status_bar.append(&left_spacer);
     status_bar.append(&autosave_toggle_btn);
@@ -426,30 +443,6 @@ pub(super) fn build_status_bar() -> StatusBar {
     status_bar.append(&session_delta_label);
     status_bar.append(&goal_ring);
     status_bar.append(&version_btn);
-
-    let breadcrumb_label = Label::new(Some(""));
-    breadcrumb_label.add_css_class("dim-label");
-    breadcrumb_label.add_css_class("caption");
-    breadcrumb_label.set_margin_start(12);
-    breadcrumb_label.set_margin_top(3);
-    breadcrumb_label.set_margin_bottom(3);
-    breadcrumb_label.set_hexpand(true);
-    breadcrumb_label.set_xalign(0.0);
-    breadcrumb_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-
-    let breadcrumb_bar = GtkBox::new(Orientation::Horizontal, 0);
-    breadcrumb_bar.add_css_class("breadcrumb-bar");
-    // Undo/redo at top-left of the editor panel
-    breadcrumb_bar.append(&undo_btn);
-    breadcrumb_bar.append(&redo_btn);
-    let sep = Separator::new(Orientation::Vertical);
-    sep.set_margin_top(6);
-    sep.set_margin_bottom(6);
-    sep.set_margin_start(2);
-    sep.set_margin_end(2);
-    breadcrumb_bar.append(&sep);
-    breadcrumb_bar.append(&breadcrumb_label);
-    breadcrumb_bar.append(&section_wc_label);
 
     StatusBar {
         status_bar,
@@ -489,6 +482,16 @@ pub(super) fn build_status_bar() -> StatusBar {
         goal_ring,
         version_btn,
         breadcrumb_label,
-        breadcrumb_bar,
     }
+}
+
+/// The check mark at the start of a menu row that switches something on and
+/// off, where the menu's own rows keep room for one; transparent while it is
+/// off so the label lines up with the rows around it either way (see
+/// `set_menu_toggle_label`).
+fn menu_check() -> gtk4::Image {
+    let check = gtk4::Image::from_icon_name("object-select-symbolic");
+    check.set_opacity(0.0);
+    check.set_margin_end(4);
+    check
 }

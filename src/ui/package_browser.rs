@@ -57,7 +57,7 @@ impl PackageBrowser {
         let title = Label::new(Some("Packages"));
         title.set_xalign(0.0);
         title.set_hexpand(true);
-        title.add_css_class("heading");
+        title.add_css_class("fond-section-title");
         header.append(&title);
 
         let refresh_btn = Button::from_icon_name("view-refresh-symbolic");

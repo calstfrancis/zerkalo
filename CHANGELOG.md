@@ -3,6 +3,24 @@
 All notable changes to Zerkalo are recorded here.  
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.75.0] "Clear Desk" — 2026-12-16 — Calmer, clearer screens
+
+### Changed
+
+- **One bar above the text.** Undo, redo and the formatting buttons now share a single row. The heading path you're in and that section's word count moved to the left end of the status bar, and everything else in the status bar stays where it was.
+- **Style and Document template sit in the header.** Style is beside Library at the top left, and **Document template…** is at the end of its menu. In a CV, which has no citation style, the header shows Template instead.
+- **A quieter preview bar.** Recompile is a ⟳ button on the preview bar. The ⋯ menu there holds when the preview updates ("by itself" or "when I ask") and the cheatsheet and help panel. Compile time shows only when a compile is slow or fails.
+- **A tidier sidebar.** The outline's Whole project switch and heading levels moved into an options menu beside the view buttons. The citation page box appears once you start searching or typing a page. The Whole project button shows only when the folder has more than one Typst file.
+- **Tabs only when there are tabs.** The tab bar hides while one document is open.
+- **Softer selected buttons.** Selected view buttons are a light shade rather than the accent colour, and the switches in the status bar's menus line up with the other rows and aren't bold.
+
+### Fixed
+
+- **The preview page is centred.** After a resize or a split change the page could sit off to one side or be cut off; it's now refitted once the new size is known.
+- **The editor and preview keep their share.** Resizing the window keeps the split between them in proportion, and a narrow window never squeezes the editor under its smallest width or leaves the preview a sliver.
+- **Help is in a normal font.** The Help window's text was set in the editor's monospace font.
+- **The close button in the file tree has its icon.** A typo left it blank.
+
 ## [0.74.0] "Open Door" — 2026-12-15 — Ready to hand in, open to every reader
 
 ### Added

@@ -223,7 +223,6 @@ pub struct EditorPane {
     cursor_label: Label,
     section_wc_label: Label,
     breadcrumb_label: Label,
-    breadcrumb_bar: GtkBox,
     simple_mode: Rc<RefCell<bool>>,
     simple_mode_label: Label,
     on_simple_mode_toggle: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
@@ -275,7 +274,8 @@ pub struct EditorPane {
     on_gost_toggle: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
     on_version_click: Rc<RefCell<Option<Box<dyn Fn()>>>>,
     bib_active: Rc<RefCell<bool>>,
-    format_bar_container: GtkBox,
+    format_bar_bin: gtk4::Widget,
+    format_bar_sep: Separator,
     format_bar_label: Label,
     format_bar_toggle_btn: Button,
     on_format_bar_toggle: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
@@ -307,10 +307,33 @@ pub struct EditorPane {
 /// Title Case, unlike the lowercase status-bar toggles: this label lives in the
 /// hamburger menu, between "Font Management…" and "Settings".
 fn set_autocorrect_label(label: &Label, enabled: bool) {
-    set_toggle_label(label, "Autocorrect", enabled);
+    set_menu_toggle_label(label, "Autocorrect", enabled);
     if let Some(btn) = label.ancestor(Button::static_type()) {
         btn.set_tooltip_text(toggle_tip("Autocorrect", enabled).as_deref());
     }
+}
+
+/// A switch that lives in the hamburger menu shows its state with a check
+/// mark before the label, as GNOME menus do, rather than the bold the status
+/// bar uses: bold rows in a menu read as headings.
+fn set_menu_toggle_label(label: &Label, text: &str, enabled: bool) {
+    label.set_text(text);
+    if let Some(check) = label.prev_sibling() {
+        check.set_opacity(if enabled { 1.0 } else { 0.0 });
+    }
+}
+
+fn set_menu_toggle(btn: &Button, label: &Label, text: &str, active: bool) {
+    set_menu_toggle_label(label, text, active);
+    if let Some(tip) = toggle_tip(text, active) {
+        btn.set_tooltip_text(Some(&tip));
+    }
+    let pressed = if active {
+        gtk4::AccessibleTristate::True
+    } else {
+        gtk4::AccessibleTristate::False
+    };
+    btn.update_state(&[gtk4::accessible::State::Pressed(pressed)]);
 }
 
 fn set_toggle_label(label: &Label, text: &str, enabled: bool) {
@@ -459,7 +482,6 @@ impl EditorPane {
             goal_ring,
             version_btn,
             breadcrumb_label,
-            breadcrumb_bar,
         } = build_status_bar();
         let editor_row = GtkBox::new(Orientation::Horizontal, 0);
         editor_row.set_hexpand(true);
@@ -527,15 +549,9 @@ impl EditorPane {
             format_bar_container,
         } = build_format_bar();
 
-        // Two rows, deliberately. Merging them into one was tried and reverted:
-        // the formatting bar is an AdwBreakpointBin and needs most of the
-        // editor's width to show its buttons, so sharing a row with undo/redo
-        // and the citation style collapsed it to its smallest overflow stage —
-        // hiding the very buttons the row exists for. One row only works at a
-        // pane width this layout does not have.
         let frontmatter_banner = adw::Banner::new(
             "This is your document's technical setup — most people don't need to touch it. \
-             Change it from the Template button instead of editing it directly.",
+             Change it from Style → Document template… instead of editing it directly.",
         );
         frontmatter_banner.set_button_label(Some("Got it"));
         frontmatter_banner.set_revealed(false);
@@ -548,8 +564,29 @@ impl EditorPane {
         let outer = GtkBox::new(Orientation::Vertical, 0);
         outer.set_hexpand(true);
         outer.set_vexpand(true);
-        outer.append(&breadcrumb_bar);
-        outer.append(&Separator::new(Orientation::Horizontal));
+        // One bar above the text. Undo/redo open the formatting row and the
+        // old row above it (style, preview mode, refresh) is gone: those now
+        // live in the header and on the preview's own bar. The formatting
+        // controls stay in their AdwBreakpointBin, so when the row is short
+        // of width the least-used ones still fold into its overflow menu
+        // rather than squeezing the bar. Hiding the formatting bar (status
+        // bar → "format bar") hides only the formatting part; undo/redo stay.
+        let format_bar_bin = format_bar_container
+            .first_child()
+            .expect("format bar container holds its breakpoint bin");
+        format_bar_container.remove(&format_bar_bin);
+        let edit_row = GtkBox::new(Orientation::Horizontal, 0);
+        undo_btn.set_margin_start(6);
+        edit_row.append(&undo_btn);
+        edit_row.append(&redo_btn);
+        let format_bar_sep = Separator::new(Orientation::Vertical);
+        format_bar_sep.set_margin_top(8);
+        format_bar_sep.set_margin_bottom(8);
+        format_bar_sep.set_margin_start(4);
+        edit_row.append(&format_bar_sep);
+        edit_row.append(&format_bar_bin);
+        edit_row.set_margin_end(4);
+        format_bar_container.prepend(&edit_row);
         outer.append(&format_bar_container);
         outer.append(&frontmatter_banner);
         outer.append(&notebook.bar);
@@ -710,7 +747,6 @@ impl EditorPane {
             cursor_label,
             section_wc_label,
             breadcrumb_label,
-            breadcrumb_bar,
             simple_mode: Rc::new(RefCell::new(true)),
             simple_mode_label: simple_mode_label.clone(),
             on_simple_mode_toggle,
@@ -746,7 +782,8 @@ impl EditorPane {
             on_version_click,
             on_word_count_click,
             bib_active: Rc::new(RefCell::new(false)),
-            format_bar_container,
+            format_bar_bin,
+            format_bar_sep,
             format_bar_label,
             format_bar_toggle_btn: format_bar_toggle_btn.clone(),
             on_format_bar_toggle: Rc::new(RefCell::new(None)),
@@ -855,7 +892,7 @@ impl EditorPane {
             gost_btn.connect_clicked(move |_| {
                 let new_val = !*gost_on.borrow();
                 *gost_on.borrow_mut() = new_val;
-                set_status_toggle(&gb, &lbl_g, "GOST type B font", new_val);
+                set_menu_toggle(&gb, &lbl_g, "GOST type B font", new_val);
                 if let Some(f) = cb_g.borrow().as_ref() {
                     f(new_val);
                 }
@@ -1320,9 +1357,9 @@ impl EditorPane {
         let size = *self.font_size.borrow();
         let family = self.font_family.borrow().clone();
         let css = if size > 0 {
-            format!("textview {{ font-family: '{family}'; font-size: {size}pt; }}")
+            format!("textview.zerkalo-editor {{ font-family: '{family}'; font-size: {size}pt; }}")
         } else {
-            format!("textview {{ font-family: '{family}'; }}")
+            format!("textview.zerkalo-editor {{ font-family: '{family}'; }}")
         };
         self.font_provider.load_from_data(&css);
         if self.zen_on.get() {
@@ -1381,10 +1418,6 @@ impl EditorPane {
     pub fn status_bar_append_left(&self, w: &impl gtk4::prelude::IsA<gtk4::Widget>) {
         self.status_bar
             .insert_child_after(w, Some(&self.format_bar_toggle_btn));
-    }
-
-    pub fn breadcrumb_bar_append(&self, w: &impl gtk4::prelude::IsA<gtk4::Widget>) {
-        self.breadcrumb_bar.append(w);
     }
 
     pub fn apply_show_whitespace(&self, enabled: bool) {
@@ -1742,7 +1775,7 @@ impl EditorPane {
     /// so the CSS is applied, matching what a click would have done.
     pub fn set_gost_enabled(&self, enabled: bool) {
         *self.gost_enabled.borrow_mut() = enabled;
-        set_status_toggle(
+        set_menu_toggle(
             &self.gost_btn,
             &self.gost_label,
             "GOST type B font",
@@ -1804,7 +1837,8 @@ impl EditorPane {
     }
 
     pub fn set_format_bar_visible(&self, visible: bool) {
-        self.format_bar_container.set_visible(visible);
+        self.format_bar_bin.set_visible(visible);
+        self.format_bar_sep.set_visible(visible);
         set_status_toggle(
             &self.format_bar_toggle_btn,
             &self.format_bar_label,
@@ -1814,7 +1848,7 @@ impl EditorPane {
     }
 
     pub fn format_bar_visible(&self) -> bool {
-        self.format_bar_container.is_visible()
+        self.format_bar_bin.is_visible()
     }
 
     pub fn is_cv_mode(&self) -> bool {
@@ -2011,6 +2045,9 @@ impl EditorPane {
         }
 
         let view = View::with_buffer(&buffer);
+        // The editor font applies to the editor alone: it used to style every
+        // text view in the app, which set the Help window in monospace.
+        view.add_css_class("zerkalo-editor");
         view.update_property(&[
             gtk4::accessible::Property::Label("Document editor"),
             gtk4::accessible::Property::MultiLine(true),

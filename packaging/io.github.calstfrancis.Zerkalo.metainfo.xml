@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.75.0" date="2026-12-16">
+      <description>
+        <p>0.75.0 "Clear Desk" — calmer, clearer screens. Undo, redo and formatting share one bar above the text, with the heading path and section word count now in the status bar. Style and Document template sit in the header, the preview bar is quieter with options in its menu, the sidebar's extra controls are tucked away, and the tab bar hides with one document open. The preview page now stays centred, the editor and preview keep their share when the window is resized, and Help is no longer in a monospace font.</p>
+      </description>
+    </release>
     <release version="0.74.0" date="2026-12-15">
       <description>
         <p>0.74.0 "Open Door" — ready to hand in, open to every reader. Export a Word file to hand in that keeps your margins, footnotes and page numbers, with Zotero citations a professor can still edit, and PDFs for archiving or for screen readers. Citations gain SBL abbreviations, notes that gather several sources, quotations from Kartoteka highlights, and Josephus, Philo, rabbinic texts and the Fathers, with an index of ancient sources and tidy Bible references. Check before handing in looks for what a marker would notice. The main menu, labels, tour and messages now work from the keyboard and with a screen reader, F6 moves between areas, a Simple layout quiets the status bar, and questions and Settings open inside the window.</p>

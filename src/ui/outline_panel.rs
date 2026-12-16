@@ -87,16 +87,14 @@ impl OutlinePanel {
 
         let outline_hdr = crate::ui::styles::fond_section_header("Outline", "fond-accent-outline");
         let outline_count = crate::ui::styles::fond_section_meta();
+        // The count gives way first when the sidebar is narrow, so the header
+        // no longer sets the sidebar's minimum width.
+        outline_count.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         outline_hdr.append(&outline_count);
         widget.append(&outline_hdr);
 
         // ── Depth filter row ─────────────────────────────────────────────────
         let max_depth: Rc<Cell<u32>> = Rc::new(Cell::new(u32::MAX));
-
-        // Declared before the depth buttons: each of them updates it as it is
-        // chosen, so the header always says which level is in force.
-        let depth_btn_label = Label::new(Some("All"));
-        depth_btn_label.add_css_class("caption");
 
         let depth_box = GtkBox::new(Orientation::Horizontal, 0);
         depth_box.add_css_class("linked");
@@ -109,14 +107,6 @@ impl OutlinePanel {
         all_btn.set_active(true);
         all_btn.add_css_class("flat");
         all_btn.add_css_class("caption");
-        {
-            let lbl = depth_btn_label.clone();
-            all_btn.connect_toggled(move |b| {
-                if b.is_active() {
-                    lbl.set_text("All");
-                }
-            });
-        }
 
         // Depth buttons — closures stored for wiring after Self is built
         let depth_buttons: Vec<(ToggleButton, u32)> = [("H1", 1u32), ("H1–2", 2), ("H1–3", 3)]
@@ -127,31 +117,10 @@ impl OutlinePanel {
                 btn.add_css_class("flat");
                 btn.add_css_class("caption");
                 depth_box.append(&btn);
-                {
-                    let lbl = depth_btn_label.clone();
-                    let text = (*label).to_string();
-                    btn.connect_toggled(move |b| {
-                        if b.is_active() {
-                            lbl.set_text(&text);
-                        }
-                    });
-                }
                 (btn, *depth)
             })
             .collect();
         depth_box.append(&all_btn);
-
-        // Depth lives behind a button in the section header, showing the level
-        // in force. The four chips were a row of their own above the outline.
-        let depth_popover = gtk4::Popover::new();
-        depth_popover.set_child(Some(&depth_box));
-        let depth_btn = gtk4::MenuButton::new();
-        depth_btn.set_popover(Some(&depth_popover));
-        depth_btn.add_css_class("flat");
-        depth_btn.add_css_class("fond-quiet");
-        depth_btn.set_tooltip_text(Some("Which heading levels to show"));
-        depth_btn.set_child(Some(&depth_btn_label));
-        depth_btn.set_valign(gtk4::Align::Center);
 
         let project_btn = ToggleButton::new();
         {
@@ -159,21 +128,55 @@ impl OutlinePanel {
             img.set_pixel_size(16);
             project_btn.set_child(Some(&img));
         }
-        project_btn.add_css_class("flat");
-        project_btn.add_css_class("fond-quiet");
         project_btn.set_valign(gtk4::Align::Center);
         project_btn.set_tooltip_text(Some(
             "Show headings and word counts from every file in the project, not just the one you're editing",
         ));
         project_btn.update_property(&[gtk4::accessible::Property::Label("Whole project outline")]);
 
+        // Whole-project and heading depth are set now and then, not glanced
+        // at, so they share one ⋯ button instead of crowding the header
+        // (which used to hold the sidebar at about 400 px wide).
+        let options_box = GtkBox::new(Orientation::Vertical, 6);
+        options_box.set_margin_top(6);
+        options_box.set_margin_bottom(6);
+        options_box.set_margin_start(6);
+        options_box.set_margin_end(6);
+        {
+            let row = GtkBox::new(Orientation::Horizontal, 8);
+            let lab = Label::new(Some("Whole project"));
+            lab.set_xalign(0.0);
+            lab.set_hexpand(true);
+            row.append(&lab);
+            row.append(&project_btn);
+            options_box.append(&row);
+            let lab = Label::new(Some("Heading levels"));
+            lab.set_xalign(0.0);
+            lab.add_css_class("dim-label");
+            lab.add_css_class("caption");
+            options_box.append(&lab);
+            depth_box.set_margin_start(0);
+            depth_box.set_margin_end(0);
+            depth_box.set_margin_top(0);
+            depth_box.set_margin_bottom(0);
+            options_box.append(&depth_box);
+        }
+        let options_popover = gtk4::Popover::new();
+        options_popover.set_child(Some(&options_box));
+        let options_btn = gtk4::MenuButton::new();
+        options_btn.set_icon_name("view-more-symbolic");
+        options_btn.set_popover(Some(&options_popover));
+        options_btn.add_css_class("flat");
+        options_btn.set_valign(gtk4::Align::Center);
+        options_btn.set_tooltip_text(Some("Outline options"));
+        options_btn.update_property(&[gtk4::accessible::Property::Label("Outline options")]);
+
         let hdr_spacer = GtkBox::new(Orientation::Horizontal, 0);
         hdr_spacer.set_hexpand(true);
         outline_hdr.append(&hdr_spacer);
-        outline_hdr.append(&project_btn);
-        outline_hdr.append(&depth_btn);
         seg_box.set_valign(gtk4::Align::Center);
         outline_hdr.append(&seg_box);
+        outline_hdr.append(&options_btn);
 
         let stack = Stack::new();
         stack.set_vexpand(true);
@@ -250,11 +253,8 @@ impl OutlinePanel {
         // Wire segmented control → stack. Count, project-mode and depth only
         // mean something for the outline, so the header sheds them elsewhere
         // and its title says which page is showing.
-        let outline_only: Vec<gtk4::Widget> = vec![
-            outline_count.clone().upcast(),
-            project_btn.clone().upcast(),
-            depth_btn.clone().upcast(),
-        ];
+        let outline_only: Vec<gtk4::Widget> =
+            vec![outline_count.clone().upcast(), options_btn.clone().upcast()];
         let title_lbl = outline_hdr
             .first_child()
             .and_then(|dot| dot.next_sibling())

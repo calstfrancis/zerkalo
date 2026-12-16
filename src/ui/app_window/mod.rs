@@ -534,8 +534,6 @@ impl AppWindow {
             });
         }
 
-        // Style dropdown goes in the breadcrumb/toolbar bar on the right side
-        editor_pane.breadcrumb_bar_append(&style_btn);
         // Draft toggle hidden for now — functionality preserved but not shown
         draft_toggle.set_visible(false);
         editor_pane.status_bar_insert_after_goal(&draft_toggle);
@@ -603,8 +601,9 @@ impl AppWindow {
         header.remove(&print_header_btn);
         header.remove(&recompile_header_btn);
         header.remove(&compile_mode_slot);
-        editor_pane.breadcrumb_bar_append(&compile_mode_slot);
-        editor_pane.breadcrumb_bar_append(&recompile_header_btn);
+        // Refresh and "when the preview updates" are about the preview, so
+        // they go on the preview's own bar (refresh) and its ⋯ menu (mode);
+        // see the preview toolbar below.
 
         compile_btn.add_css_class("fond-pill");
         compile_btn.set_valign(gtk4::Align::Center);
@@ -1593,11 +1592,11 @@ impl AppWindow {
         // ── Layout ──────────────────────────────────────────────────────────
 
         // Preview toolbar: linked zoom group + pop-out button (rubric style)
-        let zoom_out_btn = Button::from_icon_name("zoom-out-symbolic");
+        let zoom_out_btn = Button::from_icon_name("list-remove-symbolic");
         zoom_out_btn.set_tooltip_text(Some("Zoom out"));
         zoom_out_btn.update_property(&[gtk4::accessible::Property::Label("Zoom out preview")]);
 
-        let zoom_in_btn = Button::from_icon_name("zoom-in-symbolic");
+        let zoom_in_btn = Button::from_icon_name("list-add-symbolic");
         zoom_in_btn.set_tooltip_text(Some("Zoom in"));
         zoom_in_btn.update_property(&[gtk4::accessible::Property::Label("Zoom in preview")]);
 
@@ -1629,7 +1628,9 @@ impl AppWindow {
         popout_btn.update_property(&[gtk4::accessible::Property::Label("Pop out preview window")]);
         popout_btn.set_tooltip_text(Some("Pop out preview"));
 
-        let ref_toggle_btn = ToggleButton::with_label("Help");
+        // Sits in the preview's ⋯ menu on a row that names it, so its own
+        // label only says what pressing it does.
+        let ref_toggle_btn = ToggleButton::with_label("Show");
         ref_toggle_btn.add_css_class("flat");
         ref_toggle_btn.set_tooltip_text(Some(
             "Show or hide the cheatsheet and help beside the preview",
@@ -1714,7 +1715,33 @@ impl AppWindow {
         pv_more_btn.set_tooltip_text(Some("Preview options"));
         pv_more_btn.update_property(&[gtk4::accessible::Property::Label("Preview options")]);
         pv_more_btn.set_popover(Some(&pv_more_popover));
-        preview_toolbar.append(&ref_toggle_btn);
+        // Refresh sits on the preview's own bar; when the preview updates
+        // and the cheatsheet are settings you reach for now and then, so they
+        // open the ⋯ menu as its first and last rows.
+        preview_toolbar.append(&recompile_header_btn);
+        {
+            let row = GtkBox::new(Orientation::Horizontal, 8);
+            let lab = Label::new(Some("Updates"));
+            lab.set_xalign(0.0);
+            lab.set_hexpand(true);
+            row.append(&lab);
+            row.append(&compile_mode_slot);
+            pv_more_box.prepend(&row);
+        }
+        {
+            let row = GtkBox::new(Orientation::Horizontal, 8);
+            let lab = Label::new(Some("Cheatsheet and help"));
+            lab.set_xalign(0.0);
+            lab.set_hexpand(true);
+            row.append(&lab);
+            row.append(&ref_toggle_btn);
+            pv_more_box.append(&row);
+        }
+        zoom_out_btn.add_css_class("flat");
+        zoom_in_btn.add_css_class("flat");
+        // The compile time ("✓ 2 pages · 0.0s") only shows when it tells
+        // you something: a failed update or a slow one (see below).
+        compile_time_label.set_visible(false);
         preview_toolbar.append(&pv_more_btn);
 
         // on_zoom_changed wires all zoom changes (including auto-fit) to the label
@@ -1739,6 +1766,7 @@ impl AppWindow {
                 } else {
                     lbl.set_text(&format!("✗ {secs:.1}s"));
                 }
+                lbl.set_visible(pages.is_none() || ms >= 3000);
                 if ms >= 3000 {
                     lbl.add_css_class("warning");
                     lbl.set_tooltip_text(Some(
@@ -2241,7 +2269,34 @@ impl AppWindow {
         }
         // Template is a document-level action, so it sits with the others in the
         // header rather than as the one non-panel row in the sidebar column.
+        // One formatting control in the header. Style (the citation and
+        // heading style) sits beside Library, and its menu ends with the
+        // document template. CV documents have no citation style, so there
+        // Style hides and the Template button takes its place.
+        header.pack_start(&style_btn);
         header.pack_start(&template_btn);
+        template_btn.set_visible(!style_btn.is_visible());
+        {
+            let tb = template_btn.clone();
+            style_btn.connect_visible_notify(move |sb| tb.set_visible(!sb.is_visible()));
+        }
+        {
+            let sep = gtk4::Separator::new(Orientation::Horizontal);
+            sep.set_margin_top(4);
+            sep.set_margin_bottom(4);
+            style_box.append(&sep);
+            let row = Button::with_label("Document template…");
+            row.set_halign(gtk4::Align::Start);
+            row.add_css_class("flat");
+            row.set_size_request(160, -1);
+            let pop = style_popover.clone();
+            let tb = template_btn.clone();
+            row.connect_clicked(move |_| {
+                pop.popdown();
+                tb.emit_clicked();
+            });
+            style_box.append(&row);
+        }
 
         // ── First-open orientation banner ─────────────────────────────────────
         // Word migrants' single biggest expectation-break: the formatting
@@ -2492,7 +2547,7 @@ impl AppWindow {
                 preview_label: &preview_label,
                 menu_btn: &menu_btn,
                 compile_btn: &recompile_header_btn,
-                compile_mode_slot: &compile_mode_slot,
+                preview_options: &pv_more_btn,
                 outline: outline_panel.widget(),
                 citations: citation_panel.widget(),
                 editor: editor_pane.widget(),
@@ -2530,7 +2585,7 @@ impl AppWindow {
                 preview_label: &preview_label,
                 menu_btn: &menu_btn,
                 compile_btn: &recompile_header_btn,
-                compile_mode_slot: &compile_mode_slot,
+                preview_options: &pv_more_btn,
                 outline: outline_panel.widget(),
                 citations: citation_panel.widget(),
                 editor: editor_pane.widget(),
@@ -3545,9 +3600,9 @@ impl AppWindow {
 
 fn compile_mode_label_str(auto: bool) -> &'static str {
     if auto {
-        "preview: by itself"
+        "by itself"
     } else {
-        "preview: when I ask"
+        "when I ask"
     }
 }
 

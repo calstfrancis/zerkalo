@@ -844,9 +844,16 @@ impl PreviewPane {
             pane.img_scroll
                 .hadjustment()
                 .connect_page_size_notify(move |_| {
-                    if *pane_r.auto_fit.borrow() && !pane_r.page_pixbufs.borrow().is_empty() {
-                        pane_r.refit_keeping_place();
-                    }
+                    // page-size changes during size-allocate; a size request
+                    // changed there is never measured again, so the viewport
+                    // kept the old, wider page and centred the new one in it.
+                    // Refit once allocation is over.
+                    let pane_i = pane_r.clone();
+                    glib::idle_add_local_once(move || {
+                        if *pane_i.auto_fit.borrow() && !pane_i.page_pixbufs.borrow().is_empty() {
+                            pane_i.refit_keeping_place();
+                        }
+                    });
                 });
         }
         {

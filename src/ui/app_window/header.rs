@@ -115,7 +115,6 @@ pub(super) fn build_header() -> HeaderWidgets {
     style_popover.set_child(Some(&style_box));
     let style_btn = Button::with_label(&tr("header-style"));
     style_btn.add_css_class("flat");
-    style_btn.add_css_class("caption");
     style_btn.set_tooltip_text(Some(
         "Switch citation & heading style instantly (Ctrl+Z to undo). For CV, title \
          page, and other document settings, use ≡ → Change document style…",

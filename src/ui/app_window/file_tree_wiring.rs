@@ -236,7 +236,7 @@ pub(super) fn wire_file_tree(ctx: &FileTreeCtx) -> FileTree {
         // controls plus the main.typ banner are pure clutter. Shuts them for
         // this project and remembers it; the "project" toggle stays, so one
         // click brings them back.
-        let dismiss_root_btn = Button::from_icon_name("ctx.window-close-symbolic");
+        let dismiss_root_btn = Button::from_icon_name("window-close-symbolic");
         dismiss_root_btn.add_css_class("flat");
         dismiss_root_btn.set_tooltip_text(Some(
             "Hide project controls for this document (click \"project\" to bring them back)",
@@ -398,6 +398,13 @@ pub(super) fn wire_file_tree(ctx: &FileTreeCtx) -> FileTree {
             });
         }
 
+        // A folder with a single Typst file has no main document to choose,
+        // so the toggle only appears beside the title once there is a choice
+        // to make (or one has already been made).
+        proj_toggle.set_visible(
+            ctx.configured_root.borrow().is_some() || count_typ_files(&ctx.project_root, 2) > 1,
+        );
+
         // Insert before SIMPLE: toggle first (ends up just left of SIMPLE),
         // then controls (ends up just left of toggle, so: [controls | toggle | SIMPLE]).
         ctx.title_extras.append(&proj_toggle);
@@ -408,4 +415,34 @@ pub(super) fn wire_file_tree(ctx: &FileTreeCtx) -> FileTree {
     *ctx.file_tree_holder.borrow_mut() = Some(file_tree.clone());
 
     file_tree
+}
+
+/// Counts `.typ` files under `dir`, `depth` levels deep, skipping hidden
+/// folders. Stops at 2: callers only ask whether there is more than one.
+fn count_typ_files(dir: &std::path::Path, depth: u32) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut n = 0;
+    for e in entries.flatten() {
+        let path = e.path();
+        let hidden = path
+            .file_name()
+            .and_then(|f| f.to_str())
+            .is_some_and(|f| f.starts_with('.'));
+        if hidden {
+            continue;
+        }
+        if path.is_dir() {
+            if depth > 0 {
+                n += count_typ_files(&path, depth - 1);
+            }
+        } else if path.extension().is_some_and(|x| x == "typ") {
+            n += 1;
+        }
+        if n > 1 {
+            break;
+        }
+    }
+    n
 }

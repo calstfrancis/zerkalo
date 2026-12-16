@@ -389,7 +389,7 @@ pub fn tour_steps(t: &AnnotationTargets) -> Vec<TourStep> {
         step(
             t.style_btn,
             "Set up title, author, and style",
-            "Template controls everything about how the document is laid out: title page, font, margins, citation style. If you've already been writing, applying a template only replaces this setup — your own text is always kept as the body, never discarded.",
+            "Style switches the citation and heading style. Document template… at the end of its menu controls everything else about how the document is laid out: title page, font, margins. If you've already been writing, applying a template only replaces this setup — your own text is always kept as the body, never discarded.",
         ),
         step(
             t.library_btn,
@@ -397,9 +397,9 @@ pub fn tour_steps(t: &AnnotationTargets) -> Vec<TourStep> {
             "Ctrl+L. Every document you make is kept here, newest first, with search — this is how you get back to something without hunting through folders.",
         ),
         step(
-            t.compile_mode_slot,
+            t.preview_options,
             "When the preview updates",
-            crate::keybindings::shown("“By itself” redraws the preview a moment after you pause; “when I ask” waits for you (Save, the ⟳ button, or {compile}). “When I ask” is the default — click to switch."),
+            crate::keybindings::shown("This menu holds Updates: “by itself” redraws the preview a moment after you pause; “when I ask” waits for you (Save, the ⟳ button beside this menu, or {compile}). “When I ask” is the default."),
         ),
         step(
             t.sync_btn,

@@ -78,10 +78,15 @@ const GLOBAL_CSS: &str = "\
         background-color: @accent_bg_color; \
         color: @accent_fg_color; \
     } \
+    /* Switches placed in the ☰ menu are plain buttons, which Adwaita sets in \
+       bold; menu rows are regular weight. */ \
+    button.zerkalo-menu-row { \
+        font-weight: normal; \
+    } \
     .linked > toggle:checked, \
     .linked > button:checked { \
-        background-color: @accent_bg_color; \
-        color: @accent_fg_color; \
+        background-color: alpha(@window_fg_color, 0.12); \
+        color: @window_fg_color; \
     } \
     .paned > separator { \
         min-width: 5px; \

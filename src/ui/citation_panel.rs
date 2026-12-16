@@ -304,6 +304,22 @@ impl CitationPanel {
             .build();
         page.set_size_request(0, -1);
         body.append(&page);
+        // The page field only matters once you are looking for a source, so
+        // it shows while the search has text (or the field itself does) and
+        // otherwise leaves the panel to the list.
+        page.set_visible(false);
+        {
+            let pg = page.clone();
+            search.connect_search_changed(move |s| {
+                pg.set_visible(!s.text().is_empty() || !pg.text().is_empty());
+            });
+        }
+        {
+            let sr = search.clone();
+            page.connect_changed(move |pg| {
+                pg.set_visible(!sr.text().is_empty() || !pg.text().is_empty());
+            });
+        }
 
         // Building a note: several sources, each with its own words before it
         // ("See", "cf."), gathered into one footnote the writer finishes.
@@ -313,6 +329,7 @@ impl CitationPanel {
         note_box.set_margin_bottom(6);
         let note_row = GtkBox::new(Orientation::Horizontal, 6);
         let note_toggle = gtk4::ToggleButton::with_label("Build a note");
+        note_toggle.add_css_class("flat");
         note_toggle.set_tooltip_text(Some(
             "Gather several sources into one footnote, each with its own words before it, \
              such as See or cf. Click sources to add them, then Insert note.",

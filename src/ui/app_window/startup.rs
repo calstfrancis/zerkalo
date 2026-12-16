@@ -68,10 +68,70 @@ pub(super) fn wire_pane_persistence(ctx: &PanePersistCtx) {
                 r.set(true);
             });
         });
+        // Keep the editor/preview proportion when the window is resized.
+        // A plain Paned keeps the divider at the same pixel position, so
+        // narrowing the window took every pixel from the preview and left
+        // it a sliver. The share is taken from the divider whenever you drag
+        // it, and reapplied (on idle, outside the size-allocate pass that
+        // reports the new width) when the available width changes.
+        let share: Rc<std::cell::Cell<Option<f64>>> = Rc::new(std::cell::Cell::new(None));
+        let refitting = Rc::new(std::cell::Cell::new(false));
+        // The width the divider was last settled at. A position change at any
+        // other width is GTK clamping during a resize, not you dragging.
+        let settled_max = Rc::new(std::cell::Cell::new(-1));
+        {
+            let share = share.clone();
+            let refitting = refitting.clone();
+            let settled_max = settled_max.clone();
+            ctx.inner_paned
+                .connect_notify_local(Some("max-position"), move |p, _| {
+                    let max = p.max_position();
+                    if max <= 0 {
+                        return;
+                    }
+                    let Some(frac) = share.get() else {
+                        // First real width: remember the saved divider's share.
+                        // The divider is saved in pixels, so a window opened
+                        // narrower than it was left can come up with almost no
+                        // preview; below a third of the width, split it evenly.
+                        let mut frac = (p.position() as f64 / max as f64).clamp(0.2, 0.8);
+                        if (max - p.position()) < max / 3 {
+                            frac = 0.5;
+                            let p = p.clone();
+                            let refitting = refitting.clone();
+                            glib::idle_add_local_once(move || {
+                                refitting.set(true);
+                                p.set_position(divider_for(&p, 0.5));
+                                refitting.set(false);
+                            });
+                        }
+                        share.set(Some(frac));
+                        settled_max.set(max);
+                        return;
+                    };
+                    let p = p.clone();
+                    let refitting = refitting.clone();
+                    let settled_max = settled_max.clone();
+                    glib::idle_add_local_once(move || {
+                        let max = p.max_position();
+                        settled_max.set(max);
+                        let want = divider_for(&p, frac);
+                        if max > 0 && want != p.position() {
+                            refitting.set(true);
+                            p.set_position(want);
+                            refitting.set(false);
+                        }
+                    });
+                });
+        }
         let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
         ctx.inner_paned.connect_position_notify(move |p| {
-            if !ready.get() {
+            if !ready.get() || refitting.get() {
                 return;
+            }
+            let max = p.max_position();
+            if max > 0 && max == settled_max.get() {
+                share.set(Some((p.position() as f64 / max as f64).clamp(0.2, 0.8)));
             }
             let pos = p.position();
             let cfg2 = cfg.clone();
@@ -128,4 +188,17 @@ pub(super) fn wire_file_watcher(ctx: &WatcherCtx) -> Option<notify::RecommendedW
     });
 
     file_watcher
+}
+
+/// Where the editor/preview divider goes for a given share of the width,
+/// never so far left that the editor is squeezed below its own minimum
+/// width (which would clip it under the sidebar).
+fn divider_for(p: &Paned, frac: f64) -> i32 {
+    let max = p.max_position();
+    let want = (frac * max as f64).round() as i32;
+    let editor_min = p
+        .start_child()
+        .map(|c| c.measure(gtk4::Orientation::Horizontal, -1).0)
+        .unwrap_or(0);
+    want.max(editor_min).min(max)
 }
