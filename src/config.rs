@@ -712,11 +712,11 @@ impl Config {
         let mut cfg: Self = toml::from_str(&text)?;
         if let Some(tok) = cfg.github_token.take() {
             // An old config kept the token in plain text. Moving it to the
-            // keyring can hang, so it happens off the main thread, and the
+            // shared Fond sign-in can hang, so it happens off the main thread, and the
             // plain-text copy is removed from the file only once it is stored.
             cfg.github_token = Some(tok.clone());
             std::thread::spawn(move || {
-                if crate::secret_store::save_github_token(&tok).is_ok() {
+                if crate::secret_store::adopt_github_token(&tok).is_ok() {
                     forget_plaintext_token();
                 }
             });

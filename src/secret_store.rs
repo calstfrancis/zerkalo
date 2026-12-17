@@ -7,6 +7,12 @@ pub fn save_github_token(token: &str) -> Result<(), String> {
     fond_github::token::save(token).map_err(|e| e.to_string())
 }
 
+/// Keep a token found in an old config file, unless a newer sign-in or a sign-out has
+/// already happened. `Ok` means the old copy can be thrown away.
+pub fn adopt_github_token(token: &str) -> Result<(), String> {
+    fond_github::token::adopt(token).map_err(|e| e.to_string())
+}
+
 pub fn load_github_token() -> Option<String> {
     fond_github::token::load().ok().flatten()
 }
