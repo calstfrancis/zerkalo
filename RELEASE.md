@@ -1,11 +1,11 @@
-<!-- zerkalo-release: 0.76.0 -->
+<!-- zerkalo-release: 0.77.0 -->
 ### What's new
 
-Duplicate under a name you choose.
+One GitHub sign-in for the Fond apps.
 
-**Duplicate…** makes a copy of a document and asks what to call it, suggesting "Title (copy)". It's in the file list's right-click menu, the tab menu, the main menu and the Library. Empty names, names a file can't have and names already in use are turned away before anything is written.
+**Sign in once.** Signing in to GitHub in Zerkalo now signs Kartoteka and Sputnik in too, and the other way round. If you were already signed in to any Fond app, that sign-in carries over by itself, so there's nothing to redo.
 
-**The copy brings everything along.** It goes beside the original with its comments and style, and the Library lists it under its own name with the original's labels and projects. It opens as soon as it's made. Unsaved changes go into the copy, and the original stays as it was last saved.
+**Sign out once.** Disconnect in Settings signs out of all of them.
 
 ---
 

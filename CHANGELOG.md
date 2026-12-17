@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.77.0] "Same Key" — 2026-12-16 — One GitHub sign-in for the Fond apps
+
 ### Changed
 
 - **One GitHub sign-in for the Fond apps.** Signing in to GitHub in Zerkalo now signs Kartoteka and Sputnik in too, and the other way round, so you only do it once. If you were already signed in, nothing changes: Zerkalo picks up your existing sign-in. Disconnect in Settings signs out of all of them.

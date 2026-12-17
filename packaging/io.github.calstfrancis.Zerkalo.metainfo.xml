@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.77.0" date="2026-12-16">
+      <description>
+        <p>0.77.0 "Same Key" — one GitHub sign-in for the Fond apps. Signing in in Zerkalo signs Kartoteka and Sputnik in too, an existing sign-in carries over, and Disconnect in Settings signs out of all of them.</p>
+      </description>
+    </release>
     <release version="0.76.0" date="2026-12-16">
       <description>
         <p>0.76.0 "Fair Copy" — duplicate under a name you choose. Duplicate… in the file list, the tab menu, the main menu and the Library asks for the copy's name, refuses one that is empty, can't be a file name or is already in use, and opens the copy beside the original with its comments, style, labels and projects.</p>
