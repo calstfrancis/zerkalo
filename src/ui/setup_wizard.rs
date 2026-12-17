@@ -935,10 +935,10 @@ fn describe_create_failure(name: &str, e: &crate::github_auth::GithubAuthError) 
              the existing one."
         );
     }
-    if text.contains("401") || text.contains("Bad credentials") {
+    if e.is_unauthorized() || text.contains("401") || text.contains("Bad credentials") {
         return "GitHub didn't accept the sign-in. Go back and sign in again.".to_string();
     }
-    if text.contains("Network") {
+    if e.is_offline() {
         return "Couldn't reach GitHub. Check your internet connection and try again.".to_string();
     }
     format!("GitHub couldn't create it:\n{text}")

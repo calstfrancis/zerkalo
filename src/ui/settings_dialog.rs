@@ -655,6 +655,7 @@ impl SettingsDialog {
 
         let disconnect_btn = Button::with_label(&tr("settings-disconnect-button"));
         disconnect_btn.add_css_class("destructive-action");
+        disconnect_btn.set_tooltip_text(Some(&tr("settings-disconnect-tooltip")));
         disconnect_btn.set_visible(has_token);
         {
             let row_c = account_row.clone();

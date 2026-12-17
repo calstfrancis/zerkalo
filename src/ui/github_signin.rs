@@ -26,7 +26,7 @@ pub fn present(parent: &impl IsA<gtk4::Window>, on_connected: impl Fn(String) + 
         .transient_for(parent)
         .modal(true)
         .default_width(420)
-        .default_height(260)
+        .default_height(300)
         .build();
 
     let header = adw::HeaderBar::new();
@@ -62,11 +62,24 @@ pub fn present(parent: &impl IsA<gtk4::Window>, on_connected: impl Fn(String) + 
     spinner.set_margin_top(16);
     spinner.set_halign(Align::Center);
 
+    let shared_lbl = Label::new(Some(
+        "This one sign-in is shared with the other Fond apps, so Kartoteka and Sputnik \
+         are signed in too.",
+    ));
+    shared_lbl.set_wrap(true);
+    shared_lbl.set_xalign(0.0);
+    shared_lbl.add_css_class("dim-label");
+    shared_lbl.set_margin_top(16);
+    shared_lbl.set_margin_start(16);
+    shared_lbl.set_margin_end(16);
+    shared_lbl.set_margin_bottom(16);
+
     let vbox = GtkBox::new(Orientation::Vertical, 4);
     vbox.append(&status_lbl);
     vbox.append(&code_lbl);
     vbox.append(&open_link);
     vbox.append(&spinner);
+    vbox.append(&shared_lbl);
 
     let toolbar_view = adw::ToolbarView::new();
     toolbar_view.set_top_bar_style(adw::ToolbarStyle::RaisedBorder);
@@ -86,7 +99,7 @@ pub fn present(parent: &impl IsA<gtk4::Window>, on_connected: impl Fn(String) + 
     let (tx, rx) = sync_channel::<FlowUpdate>(2);
     let cancelled_thread = cancelled.clone();
     std::thread::spawn(move || {
-        let device = match github_auth::request_device_code(github_auth::CLIENT_ID) {
+        let device = match github_auth::request_device_code() {
             Ok(d) => d,
             Err(e) => {
                 let _ = tx.send(FlowUpdate::Done(Err(e)));
@@ -95,9 +108,8 @@ pub fn present(parent: &impl IsA<gtk4::Window>, on_connected: impl Fn(String) + 
         };
         let _ = tx.send(FlowUpdate::Code(device.clone()));
 
-        let result =
-            github_auth::poll_for_access_token(github_auth::CLIENT_ID, &device, &cancelled_thread)
-                .and_then(|token| github_auth::fetch_username(&token).map(|user| (token, user)));
+        let result = github_auth::poll_for_access_token(&device, &cancelled_thread)
+            .and_then(|token| github_auth::fetch_username(&token).map(|user| (token, user)));
         let _ = tx.send(FlowUpdate::Done(result));
     });
 
@@ -173,6 +185,9 @@ fn describe_signin_failure(e: &GithubAuthError) -> String {
         GithubAuthError::Cancelled => "Sign-in was cancelled.".to_string(),
         GithubAuthError::Network(_) => {
             "Couldn't reach GitHub. Check your internet connection and try again.".to_string()
+        }
+        GithubAuthError::Unauthorized => {
+            "GitHub turned the sign-in away. Try again with a fresh code.".to_string()
         }
         GithubAuthError::Api(_) => {
             "GitHub couldn't sign you in right now. Try again in a moment.".to_string()

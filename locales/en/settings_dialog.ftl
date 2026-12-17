@@ -117,7 +117,7 @@ settings-open-file-failed-body = You can open it yourself at:
 ## Backup
 
 settings-backup-sync-title = Backup
-settings-backup-sync-description = Sign in with GitHub to keep a private online copy of your writing.
+settings-backup-sync-description = Sign in with GitHub to keep a private online copy of your writing. The sign-in is shared with Kartoteka and Sputnik, so you only do it once.
 settings-account-title = Account
 settings-connected = Connected
 settings-not-connected = Not connected
@@ -125,6 +125,7 @@ settings-connected-as = Connected as { $username }
 settings-reconnect-button = Reconnect
 settings-signin-github-button = Sign in with GitHub
 settings-disconnect-button = Disconnect
+settings-disconnect-tooltip = Kartoteka and Sputnik are signed out too
 settings-backup-locations-title = Backup locations
 settings-backup-locations-subtitle = Where Zerkalo keeps your online backups
 

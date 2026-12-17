@@ -21,7 +21,8 @@ tracing-subscriber = { version = "0.3", features = ["registry", "fmt"] }
 tracing-appender = "0.2"
 git2 = "0.21"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
-keyring = { version = "3", features = ["sync-secret-service"] }
+# The one GitHub sign-in the Fond apps share, from fond-core.
+fond-github = { git = "https://github.com/calstfrancis/fond-core", rev = "c6c7d6411f88b6476776662da9c149b7d1e2f96c" }
 regex = "1.10"
 unicode-normalization = "0.1.25"
 libc = "0.2"
@@ -44,7 +45,7 @@ skrizhal-core = { git = "https://github.com/calstfrancis/skrizhal", tag = "v0.4.
 fond-bib = { git = "https://github.com/calstfrancis/kartoteka", tag = "v0.25.0" }
 fond-vault = { git = "https://github.com/calstfrancis/kartoteka", tag = "v0.25.0" }
 # The Porog launcher's status file, from fond-core.
-fond-status = { git = "https://github.com/calstfrancis/fond-core", rev = "4a8581634560eed15fccc00ef7f0ff9f21beaf43" }
+fond-status = { git = "https://github.com/calstfrancis/fond-core", rev = "c6c7d6411f88b6476776662da9c149b7d1e2f96c" }
 
 # Embedded Typst compiler
 typst = "0.15"
@@ -56,7 +57,7 @@ typst-ide = "0.15"
 typst-kit = { version = "0.15", features = ["embedded-fonts", "scan-fonts", "system-packages", "universe-packages", "system-downloader"] }
 url = "2"
 # The Fond print window, from fond-core.
-fond-print = { git = "https://github.com/calstfrancis/fond-core", rev = "4a8581634560eed15fccc00ef7f0ff9f21beaf43" }
+fond-print = { git = "https://github.com/calstfrancis/fond-core", rev = "c6c7d6411f88b6476776662da9c149b7d1e2f96c" }
 lopdf = { version = "0.44.0", default-features = false }
 # Document import without pandoc for the formats that don't need it: .docx and
 # .odt are ZIP archives of XML, .md is text. Keeps the common import paths
