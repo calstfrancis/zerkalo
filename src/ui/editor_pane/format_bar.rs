@@ -112,7 +112,7 @@ pub(super) fn build_format_bar() -> FormatBar {
     let scratch_btn = Button::from_icon_name("document-edit-symbolic");
     scratch_btn.add_css_class("flat");
     scratch_btn.set_tooltip_text(Some(
-        "Scratch note — grey, bulleted working notes set off by rules; wraps the selection in #scratch[…]  (Ctrl+Shift+N)",
+        "Scratch note — bulleted working notes on a soft blue wash; wraps the selection in #scratch[…]  (Ctrl+Shift+N)",
     ));
     scratch_btn.update_property(&[gtk4::accessible::Property::Label("Scratch note")]);
     format_bar.append(&scratch_btn);
@@ -132,7 +132,7 @@ pub(super) fn build_format_bar() -> FormatBar {
     let rem_btn = Button::from_icon_name("dialog-question-symbolic");
     rem_btn.add_css_class("flat");
     rem_btn.set_tooltip_text(Some(
-        "Citation needed — marks the spot with CITATION NEEDED in bold on yellow, plus any note you put in the brackets  (#rem[], Ctrl+Shift+C)",
+        "Citation needed — marks the spot with CITATION NEEDED in bold on soft ochre, plus any note you put in the brackets  (#rem[], Ctrl+Shift+C)",
     ));
     rem_btn.update_property(&[gtk4::accessible::Property::Label("Citation needed")]);
     format_bar.append(&rem_btn);
