@@ -4443,7 +4443,10 @@ pub(super) fn open_template_for_active_document(
         dlg.preselect_title_page(td::parse_has_title_page(&current_content));
     }
     // The document's own text says whether it can take rubrics, sidecar or not.
-    dlg.preselect_rubrics(td::defines_rubric(&current_content));
+    // One that has no template yet gets them, as a new template does.
+    dlg.preselect_rubrics(
+        td::defines_rubric(&current_content) || !td::has_template_block(&current_content),
+    );
 
     // The body is ground truth for CV-ness: if the sidecar/marker path above
     // disagrees with what the document's body actually calls (#cv-section, an

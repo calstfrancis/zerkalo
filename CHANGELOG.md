@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **The preview draws the whole document again.** Every page is drawn after each update, so you can scroll anywhere without pages filling in as they come into view. Pages that haven't changed are still reused rather than drawn again. A long document holds every page as a picture once more, so it uses more memory than in 0.74–0.78.
+- **Rubrics on new templates.** New templates come with Rubrics switched on, like scratch notes, so `#rubric[…]` works in a new document straight away. You can still switch it off under Sections in the template dialog, and documents you already have keep their own setting.
+- **Rubrics over several lines.** A rubric can run over several lines, the way a scratch note does: put the brackets on lines of their own and start each instruction with `- `, or leave a blank line between instructions, and each one gets its own pilcrow. One-line rubrics and `#rubric[First][Second]` look as they did. Documents you already have do this too, with nothing to change, unless you've edited their rubric definition yourself.
 
 ## [0.78.0] "Sage Note" — 2026-12-19 — Calmer, clearer notes and citation markers
 
