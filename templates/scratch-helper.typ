@@ -19,7 +19,7 @@
     above: 1.1em,
     below: 1.1em,
     inset: (x: 0.7em, y: 0.6em),
-    fill: rgb("#e3eaee"), stroke: (left: 2.5pt + rgb("#91a9b8")),
+    fill: rgb("#c7d5df"), stroke: (left: 3pt + rgb("#6f8fa3")),
     {
       set text(size: 0.88em, fill: rgb("#2f3d46"))
       set par(leading: 0.5em, spacing: 0.65em, justify: false, first-line-indent: 0pt)
