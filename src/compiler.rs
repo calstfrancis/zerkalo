@@ -1324,6 +1324,40 @@ pub fn preview_page(page: &typst_layout::Page, pixel_per_pt: f32) -> RenderedPag
     drawn
 }
 
+/// Draw every page of the document for the live preview, reusing pages that
+/// haven't changed since the last compile. Typing on page 40 of a thesis
+/// changes one or two pages, so the rest come back from the cache instead of
+/// being drawn again. Afterwards the cache holds exactly this document's
+/// pages, whatever their size: the pixels are shared with the preview's own
+/// copy, so keeping them costs next to nothing extra. Returns `None` if
+/// `cancel` is set partway through, leaving the cache as it was.
+pub fn preview_document(
+    pages: &[typst_layout::Page],
+    pixel_per_pt: f32,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Option<Vec<RenderedPage>> {
+    let mut previous: HashMap<(u128, u32), RenderedPage> =
+        poisoned_lock(&PREVIEW_PAGES).iter().cloned().collect();
+    let mut kept: HashMap<(u128, u32), RenderedPage> = HashMap::with_capacity(pages.len());
+    let mut drawn = Vec::with_capacity(pages.len());
+    for page in pages {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            return None;
+        }
+        let key = (typst::utils::hash128(page), pixel_per_pt.to_bits());
+        let r = match kept.get(&key) {
+            Some(r) => r.clone(),
+            None => previous
+                .remove(&key)
+                .unwrap_or_else(|| render_page_rgba(page, pixel_per_pt)),
+        };
+        kept.insert(key, r.clone());
+        drawn.push(r);
+    }
+    *poisoned_lock(&PREVIEW_PAGES) = kept.into_iter().collect();
+    Some(drawn)
+}
+
 /// Compile `root_file` for the preview without drawing any page: the laid-out
 /// document, for drawing the pages on screen and for click ↔ source mapping,
 /// and the compile's warnings in the same text format errors use.
@@ -2728,6 +2762,27 @@ mod tests {
         assert!(std::sync::Arc::ptr_eq(&a.rgba, &b.rgba));
         let c = preview_page(&second.pages()[0], 1.25);
         assert!(!std::sync::Arc::ptr_eq(&a.rgba, &c.rgba));
+    }
+
+    #[test]
+    fn the_preview_draws_every_page_and_reuses_unchanged_ones() {
+        use std::sync::atomic::AtomicBool;
+        let path = write_temp_typ(
+            "#set page(width: 83pt, height: 59pt)\nOne\n#pagebreak()\nTwo\n#pagebreak()\nThree",
+        );
+        let none = AtomicBool::new(false);
+        let (_, first) =
+            compile_for_preview(&path, &HashMap::new(), &HashMap::new(), None).unwrap();
+        let a = preview_document(first.pages(), 1.5, &none).unwrap();
+        assert_eq!(a.len(), 3, "every page is drawn, not only the first few");
+        let (_, second) =
+            compile_for_preview(&path, &HashMap::new(), &HashMap::new(), None).unwrap();
+        let b = preview_document(second.pages(), 1.5, &none).unwrap();
+        for (x, y) in a.iter().zip(&b) {
+            assert!(std::sync::Arc::ptr_eq(&x.rgba, &y.rgba));
+        }
+        let stop = AtomicBool::new(true);
+        assert!(preview_document(second.pages(), 1.5, &stop).is_none());
     }
 
     #[test]

@@ -27,7 +27,7 @@ use std::time::Instant;
 type CompileDoneFn = dyn Fn(Option<String>, String);
 
 enum CompileResult {
-    /// Every page's size in pixels, the pages around the reader drawn already,
+    /// Every page's size in pixels, every page drawn,
     /// warnings (empty when clean), elapsed.
     Success(
         Vec<(u32, u32)>,
@@ -40,11 +40,9 @@ enum CompileResult {
     Error(String, std::time::Duration),
 }
 
-/// One page of the preview: its size in drawn pixels, known for every page as
-/// soon as the document is laid out, and its picture, which only the pages on
-/// screen and just beside them have. A long document used to be drawn whole
-/// after every pause in typing and held whole in memory; now the pages are
-/// drawn as they scroll into view and let go of once well out of it.
+/// One page of the preview: its size in drawn pixels and its picture. Every
+/// page is drawn with each compile, so the picture is missing only if a page
+/// somehow wasn't; `draw_missing_pages` fills such a gap when it's seen.
 #[derive(Clone)]
 struct PageImage {
     w: i32,
@@ -61,12 +59,9 @@ impl PageImage {
     }
 }
 
-/// How many pages either side of the ones on screen are drawn ahead, so an
-/// ordinary scroll finds them ready.
+/// How many pages either side of the ones on screen `draw_missing_pages`
+/// fills in, should any page be without a picture.
 const DRAW_AHEAD: usize = 2;
-/// How many pages either side of the ones on screen keep their pictures.
-/// Further away they are let go of and drawn again if the reader comes back.
-const KEEP_AROUND: usize = 6;
 
 fn picture_of(p: crate::compiler::RenderedPage) -> Pixbuf {
     let rowstride = (p.width * 4) as i32;
@@ -1567,13 +1562,8 @@ impl PreviewPane {
         if let Some((k, v)) = self.cv_data_sys_input() {
             sys_inputs.insert(k, v);
         }
-        // The pages around where the reader is now get drawn with the compile,
-        // so the preview changes in one step; the rest wait until they're seen.
-        let wanted = if self.page_pixbufs.borrow().is_empty() {
-            0..1 + DRAW_AHEAD
-        } else {
-            self.pages_on_screen(DRAW_AHEAD)
-        };
+        // Every page is drawn with the compile, so the whole document is
+        // there to scroll through as soon as the preview changes.
         let cancel = Arc::new(AtomicBool::new(false));
         *self.cancel_compile.borrow_mut() = cancel.clone();
         std::thread::spawn(move || {
@@ -1591,13 +1581,10 @@ impl PreviewPane {
                         .iter()
                         .map(|p| crate::compiler::page_pixel_size(p, pixel_per_pt))
                         .collect();
-                    let mut drawn = Vec::new();
-                    for (i, page) in pages.iter().enumerate().take(wanted.end).skip(wanted.start) {
-                        if cancel.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        drawn.push((i, crate::compiler::preview_page(page, pixel_per_pt)));
-                    }
+                    // A cancelled draw stops at once; its result is thrown away.
+                    let drawn = crate::compiler::preview_document(pages, pixel_per_pt, &cancel)
+                        .map(|all| all.into_iter().enumerate().collect())
+                        .unwrap_or_default();
                     let parts = sync.page_parts(&root);
                     CompileResult::Success(
                         sizes,
@@ -1775,18 +1762,12 @@ impl PreviewPane {
     }
 
     /// Draw, on a worker, the pages on screen and just beside them that have
-    /// no picture yet, and let go of pictures far from the screen. Called after
-    /// a frame showed a page still blank; it calls itself again when it ends,
-    /// in case the reader scrolled on in the meantime.
+    /// no picture yet. Every page is drawn with the compile, so this is only a
+    /// safety net, called after a frame showed a page still blank; it calls
+    /// itself again when it ends, in case the reader scrolled on meanwhile.
     fn draw_missing_pages(&self) {
         if self.drawing_pages.get() {
             return;
-        }
-        let keep = self.pages_on_screen(KEEP_AROUND);
-        for (i, page) in self.page_pixbufs.borrow_mut().iter_mut().enumerate() {
-            if !keep.contains(&i) {
-                page.pix = None;
-            }
         }
         let wanted: Vec<usize> = {
             let pages = self.page_pixbufs.borrow();
