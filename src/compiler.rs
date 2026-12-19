@@ -831,6 +831,13 @@ impl typst::World for ZerkaloWorld {
         }
         let user_file = !matches!(id.root(), VirtualRoot::Package(_));
         let source = |text: String| {
+            // Scratch notes and citation-needed markers an older version
+            // defined take the current colours (length kept, file untouched).
+            let text = if user_file {
+                crate::scratch_notes::refresh_helpers(&text).unwrap_or(text)
+            } else {
+                text
+            };
             let text = if user_file {
                 crate::apostrophes::fix(&text).unwrap_or(text)
             } else {
