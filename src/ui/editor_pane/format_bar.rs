@@ -112,7 +112,7 @@ pub(super) fn build_format_bar() -> FormatBar {
     let scratch_btn = Button::from_icon_name("document-edit-symbolic");
     scratch_btn.add_css_class("flat");
     scratch_btn.set_tooltip_text(Some(
-        "Scratch note — bulleted working notes on a soft blue wash; wraps the selection in #scratch[…]  (Ctrl+Shift+N)",
+        "Scratch note — bulleted working notes on a soft sage wash; wraps the selection in #scratch[…]  (Ctrl+Shift+N)",
     ));
     scratch_btn.update_property(&[gtk4::accessible::Property::Label("Scratch note")]);
     format_bar.append(&scratch_btn);

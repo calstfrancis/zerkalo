@@ -25,7 +25,7 @@ pub(super) const ACADEMIC_SNIPPETS: &[(&str, &str, &str, &str)] = &[
      "A line across the full width of the page",
      "#line(length: 100%)"),
     ("scratch", "Scratch note",
-     "Notes to yourself — small and bulleted on a soft blue wash (Ctrl+Shift+N)",
+     "Notes to yourself — small and bulleted on a soft sage wash (Ctrl+Shift+N)",
      "#scratch[Note to self]"),
     ("rem", "Citation needed",
      "CITATION NEEDED in bold on soft ochre, where a claim still needs a source; a note in the brackets prints after it (Ctrl+Shift+C)",

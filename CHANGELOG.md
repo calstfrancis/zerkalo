@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **Scratch notes and CITATION NEEDED stand out, calmly.** Scratch notes in the preview are no longer grey between two thin rules: they sit on a soft blue wash with a blue rule down the left, in dark text that's easy to read. CITATION NEEDED moves from bright yellow to a soft ochre highlight with rounded ends. Both colours come from the Fond suite's own highlight palette, and the page itself stays white in light and dark mode. Documents you already have show the new look too, with nothing to change: Zerkalo recognises the definitions it wrote earlier and draws them in the new colours, leaving your file as it is. A definition you've edited yourself keeps your version.
+- **Scratch notes and CITATION NEEDED stand out, calmly.** Scratch notes in the preview are no longer grey between two thin rules: they sit on a soft sage wash with a sage line down the left, in dark text that's easy to read. CITATION NEEDED moves from bright yellow to a soft ochre highlight with rounded ends. Both colours come from the Fond suite's own highlight palette, and the page itself stays white in light and dark mode. Documents you already have show the new look too, with nothing to change: Zerkalo recognises the definitions it wrote earlier and draws them in the new colours, leaving your file as it is. A definition you've edited yourself keeps your version.
 
 ## [0.77.0] "Same Key" — 2026-12-16 — One GitHub sign-in for the Fond apps
 
