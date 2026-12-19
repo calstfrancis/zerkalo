@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.79.0] "Whole Folio" — 2026-12-19 — The whole document in the preview, and rubrics over several lines
+
 ### Changed
 
 - **The preview draws the whole document again.** Every page is drawn after each update, so you can scroll anywhere without pages filling in as they come into view. Pages that haven't changed are still reused rather than drawn again. A long document holds every page as a picture once more, so it uses more memory than in 0.74–0.78.

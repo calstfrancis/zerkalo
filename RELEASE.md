@@ -1,13 +1,13 @@
-<!-- zerkalo-release: 0.78.0 -->
+<!-- zerkalo-release: 0.79.0 -->
 ### What's new
 
-Calmer, clearer notes and citation markers.
+The whole document in the preview, and rubrics over several lines.
 
-**Scratch notes stand out.** They sit on a soft sage wash with a sage line down the left, in dark text that's easy to read, instead of grey between two thin rules.
+**Every page is ready.** The preview draws the whole document after each update again, so you can scroll anywhere without pages filling in as they come into view. Pages that haven't changed are still reused. A long document uses more memory than in the last few versions.
 
-**CITATION NEEDED is gentler.** It's a soft ochre highlight with rounded ends instead of bright yellow, still easy to spot.
+**Rubrics over several lines.** A rubric can run over several lines, the way a scratch note does: put the brackets on lines of their own and start each instruction with `- `, or leave a blank line between instructions. One-line rubrics look as they did.
 
-**Your existing documents too.** Papers you already have show the new colours with nothing to change, and the files stay as they are. A definition you've edited yourself keeps your version.
+**Rubrics on new templates.** New templates come with rubrics switched on, so `#rubric[…]` works in a new document straight away.
 
 ---
 
