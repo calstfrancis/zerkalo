@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.78.0" date="2026-12-19">
+      <description>
+        <p>0.78.0 "Sage Note" — calmer, clearer notes and citation markers. Scratch notes sit on a soft sage wash with a sage line down the left instead of being grey, and CITATION NEEDED is a soft ochre highlight instead of bright yellow. Documents you already have show the new look too, without any change to the file.</p>
+      </description>
+    </release>
     <release version="0.77.0" date="2026-12-16">
       <description>
         <p>0.77.0 "Same Key" — one GitHub sign-in for the Fond apps. Signing in in Zerkalo signs Kartoteka and Sputnik in too, an existing sign-in carries over, and Disconnect in Settings signs out of all of them.</p>
