@@ -285,9 +285,14 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("main.typ");
             std::fs::write(&path, doc).unwrap();
-            let none = std::collections::HashMap::new();
-            let (pages, _, _) =
-                crate::compiler::compile_to_rgba_pages(&path, 1.0, &none, &none, None).unwrap();
+            let (pages, _, _) = crate::compiler::compile_to_rgba_pages(
+                &path,
+                1.0,
+                &std::collections::HashMap::new(),
+                &std::collections::HashMap::new(),
+                None,
+            )
+            .unwrap();
             pages
                 .into_iter()
                 .map(|p| p.rgba.to_vec())
