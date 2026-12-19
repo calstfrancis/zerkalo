@@ -633,6 +633,11 @@ pub struct SidecarSettings {
     pub poetry: PoetryOptions,
     #[serde(default)]
     pub rubrics: bool,
+    /// Set by versions whose Rubrics switch starts on. Before them `rubrics`
+    /// being off only meant nobody had switched it on, so a template saved
+    /// then gets rubrics, as a new template does.
+    #[serde(default)]
+    pub rubrics_chosen: bool,
 }
 
 /// A hand-written `Default` impl, not `#[derive(Default)]`: `title_page_enabled`
@@ -682,6 +687,7 @@ impl Default for SidecarSettings {
             cv_style: String::new(),
             poetry: PoetryOptions::default(),
             rubrics: false,
+            rubrics_chosen: false,
         }
     }
 }
@@ -1140,6 +1146,9 @@ fn build_sections_tab(notebook: &Notebook) -> SectionsTab {
     rubrics_row.set_subtitle(
         "Instructions for whoever leads, in crimson italic: #rubric[The people stand]",
     );
+    // On for a new template, like scratch notes; a document Zerkalo already
+    // made gets its own state from its text (see preselect_rubrics).
+    rubrics_row.set_active(true);
     liturgy_group.add(&rubrics_row);
 
     let tab3_box = pref_tab_box();
@@ -1878,7 +1887,7 @@ impl FormWidgets {
         );
         self.set_title_page(s.title_page_enabled);
         self.set_bibliography(s.bibliography_enabled);
-        self.set_rubrics(s.rubrics);
+        self.set_rubrics(s.rubrics || !s.rubrics_chosen);
         self.set_toc(s.toc, s.toc_depth);
         self.set_abstract(s.abstract_enabled, &s.abstract_text);
         self.set_keywords(s.keywords_enabled, &s.keywords_text);
@@ -5880,6 +5889,27 @@ Body text.\n";
             rt_legacy.style_idx, 3,
             "legacy sidecar without cv_style still resolves via style alias"
         );
+    }
+
+    #[test]
+    fn rubrics_saved_off_before_the_switch_started_on_are_not_a_choice() {
+        // A template saved by 0.73.0 to 0.78.0 with the switch left off.
+        let written = toml::to_string_pretty(&SidecarSettings::default()).unwrap();
+        let written: String = written
+            .lines()
+            .filter(|l| !l.starts_with("rubrics_chosen"))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let older: SidecarSettings = toml::from_str(&written).expect("deserialise");
+        assert!(!older.rubrics && !older.rubrics_chosen);
+        // From now on the setting is saved as a choice, off or on.
+        let mut s = sidecar_to_settings(&SidecarSettings::default());
+        s.include_rubrics = false;
+        let saved = build_sidecar(&s);
+        assert!(saved.rubrics_chosen && !saved.rubrics);
+        let back: SidecarSettings =
+            toml::from_str(&toml::to_string_pretty(&saved).unwrap()).expect("deserialise");
+        assert!(back.rubrics_chosen && !back.rubrics);
     }
 
     #[test]

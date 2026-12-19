@@ -31,7 +31,7 @@ pub(super) const ACADEMIC_SNIPPETS: &[(&str, &str, &str, &str)] = &[
      "CITATION NEEDED in bold on soft ochre, where a claim still needs a source; a note in the brackets prints after it (Ctrl+Shift+C)",
      "#rem[]"),
     ("rubric", "Rubric",
-     "Instructions for whoever leads, in crimson after a pilcrow; needs Rubrics switched on in the template",
+     "Instructions for whoever leads, in crimson after a pilcrow; one per - point when it runs over several lines (Rubrics in the template)",
      "#rubric[The people stand]"),
     ("outline", "Table of contents",
      "Auto-generated table of contents (headings up to depth 3)",

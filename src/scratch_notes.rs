@@ -61,6 +61,12 @@ const SUPERSEDED_REM: [&str; 3] = [
 ];
 const SCRATCH_HELPER: &str = include_str!("../templates/scratch-helper.typ");
 const REM_HELPER: &str = include_str!("../templates/rem-helper.typ");
+/// The `#rubric` definition 0.73.0 to 0.78.0 wrote, which gives a list or
+/// paragraphs inside one rubric a single mark.
+const SUPERSEDED_RUBRIC: &str = include_str!("../templates/superseded/rubric-0.73.0.typ");
+/// The current `#rubric` code without its comments or indents, small enough to
+/// take an older copy's place without moving anything after it.
+const RUBRIC_COMPACT: &str = include_str!("../templates/rubric-helper-compact.typ");
 
 /// `text` with every untouched copy of an older `#scratch` or `#rem`
 /// definition given the current colours, or `None` when it holds none.
@@ -72,7 +78,10 @@ const REM_HELPER: &str = include_str!("../templates/rem-helper.typ");
 /// first comment line is padded with spaces), so positions the compiler
 /// reports still match the editor's text.
 pub fn refresh_helpers(text: &str) -> Option<String> {
-    if !text.contains("#let scratch(") && !text.contains("#let rem(") {
+    if !text.contains("#let scratch(")
+        && !text.contains("#let rem(")
+        && !text.contains("#let rubric(")
+    {
         return None;
     }
     let mut out = None::<String>;
@@ -82,7 +91,30 @@ pub fn refresh_helpers(text: &str) -> Option<String> {
             out = Some(current.replace(old.as_str(), new));
         }
     }
+    let (old, new) = refreshed_rubric();
+    let current = out.as_deref().unwrap_or(text);
+    if current.contains(old.as_str()) {
+        out = Some(current.replace(old.as_str(), new));
+    }
     out
+}
+
+/// The older `#rubric` definition, with the current code padded to its length
+/// and line count: empty lines after it, then spaces on the last one.
+fn refreshed_rubric() -> &'static (String, String) {
+    static PAIR: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+    PAIR.get_or_init(|| {
+        let old = SUPERSEDED_RUBRIC.trim_end();
+        let new = RUBRIC_COMPACT.trim_end();
+        let extra_lines = old.lines().count() - new.lines().count();
+        let mut fitted = format!("{new}{}", "\n".repeat(extra_lines));
+        assert!(
+            fitted.len() <= old.len(),
+            "refreshed rubric outgrew the old one"
+        );
+        fitted.push_str(&" ".repeat(old.len() - fitted.len()));
+        (old.to_string(), fitted)
+    })
 }
 
 /// Each older definition as a document holds it, with what replaces it there.
@@ -277,6 +309,103 @@ mod tests {
         let hidden = hide(&refresh_helpers(&doc).unwrap()).expect("definition not found");
         assert_eq!(hidden.len(), doc.len());
         assert!(hidden.contains("#let scratch(..n)=if 0>1{"));
+    }
+
+    /// The pages `doc` renders to, as pixels.
+    fn render_pages(doc: &str, inputs: &[(&str, &str)]) -> Vec<Vec<u8>> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("main.typ");
+        std::fs::write(&path, doc).unwrap();
+        let inputs = inputs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let (pages, _, _) = crate::compiler::compile_to_rgba_pages(
+            &path,
+            1.0,
+            &std::collections::HashMap::new(),
+            &inputs,
+            None,
+        )
+        .unwrap();
+        pages.into_iter().map(|p| p.rgba.to_vec()).collect()
+    }
+
+    const RUBRIC_HELPER: &str = include_str!("../templates/rubric-helper.typ");
+
+    #[test]
+    fn a_rubric_of_several_lines_marks_each_point_and_paragraph() {
+        let page = |body: &str| {
+            render_pages(
+                &format!("{RUBRIC_HELPER}\nBefore.\n\n{body}\n\nAfter.\n"),
+                &[],
+            )
+        };
+        let separate = page("#rubric[The people stand.][The leader says]");
+        let points = page("#rubric[\n  - The people stand.\n  - The leader says\n]");
+        let numbered = page("#rubric[\n  + The people stand.\n  + The leader says\n]");
+        let paragraphs = page("#rubric[\n  The people stand.\n\n  The leader says\n]");
+        let one = page("#rubric[The people stand. The leader says]");
+        assert_eq!(points, separate);
+        assert_eq!(numbered, separate);
+        assert_eq!(paragraphs, separate);
+        assert_ne!(one, separate);
+        // Points mixed with plain text, and several brackets each with points.
+        assert_eq!(
+            page("#rubric[The people stand.\n- The leader says]"),
+            separate
+        );
+        assert_eq!(
+            page("#rubric[- The people stand.][- The leader says]"),
+            separate
+        );
+    }
+
+    #[test]
+    fn single_line_rubrics_look_as_they_did() {
+        let body = "Before.\n\n#rubric[The people stand. The leader says]\n\n#rubric[Stand][*Sit*]\n\nAfter.\n";
+        assert_eq!(
+            render_pages(&format!("{SUPERSEDED_RUBRIC}\n{body}"), &[]),
+            render_pages(&format!("{RUBRIC_HELPER}\n{body}"), &[])
+        );
+        // Word and web export, which give each part its own ¶ in the line.
+        let html = [("zerkalo-html", "true")];
+        assert_eq!(
+            render_pages(&format!("{SUPERSEDED_RUBRIC}\n{body}"), &html),
+            render_pages(&format!("{RUBRIC_HELPER}\n{body}"), &html)
+        );
+        assert_eq!(
+            render_pages(
+                &format!("{RUBRIC_HELPER}\n#rubric[\n  - Stand\n  - Sit\n]\n"),
+                &html
+            ),
+            render_pages(&format!("{RUBRIC_HELPER}\n#rubric[Stand][Sit]\n"), &html)
+        );
+    }
+
+    #[test]
+    fn an_older_rubric_definition_takes_the_new_one_in_place() {
+        let body =
+            "Before.\n\n#rubric[\n  - The people stand.\n  - The leader says\n]\n\n#rubric[Sit]\n";
+        let older =
+            format!("#set page(width: 10cm)\n{SUPERSEDED_RUBRIC}\n// ZERKALO-TEMPLATE-END\n{body}");
+        let fresh = refresh_helpers(&older).expect("older rubric not found");
+        assert_eq!(fresh.len(), older.len(), "length kept");
+        assert_eq!(fresh.lines().count(), older.lines().count(), "lines kept");
+        assert!(fresh.ends_with(&format!("// ZERKALO-TEMPLATE-END\n{body}")));
+        let newer =
+            format!("#set page(width: 10cm)\n{RUBRIC_HELPER}\n// ZERKALO-TEMPLATE-END\n{body}");
+        assert_eq!(render_pages(&fresh, &[]), render_pages(&newer, &[]));
+        // Still hidden by the status bar's "rubrics".
+        let hidden = hide_rubrics(&fresh).expect("definition not found");
+        assert_eq!(hidden.len(), older.len());
+        assert!(hidden.contains("#let rubric(..n)=if 0>1{"));
+        // The current definition and an edited old one are left alone.
+        assert_eq!(refresh_helpers(RUBRIC_HELPER), None);
+        assert_eq!(
+            refresh_helpers(&SUPERSEDED_RUBRIC.replace("a51c30", "8b0000")),
+            None
+        );
     }
 
     #[test]

@@ -106,6 +106,7 @@ pub fn build_sidecar(t: &TemplateSettings) -> SidecarSettings {
         title_page_enabled: t.include_title_page,
         bibliography_enabled: t.include_bibliography,
         rubrics: t.include_rubrics,
+        rubrics_chosen: true,
         body_kind: match t.body_kind {
             BodyKind::Book => "book".into(),
             BodyKind::Cv => "cv".into(),
