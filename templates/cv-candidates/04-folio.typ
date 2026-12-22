@@ -75,7 +75,7 @@
 #grid(columns: (side-w, 1fr), column-gutter: 0.9cm,
   // ── Sidebar ────────────────────────────────────────────────────────────
   pad(left: 1.3cm, right: 0.6cm, {
-    text(font: sans, size: 19pt, weight: "bold", fill: accent)[#cv-name]
+    text(font: sans, size: 16pt, weight: "bold", fill: accent)[#cv-name]
     v(0.2em)
     text(font: sans, size: 8.6pt)[Candidate for Ministry]
     side-head("Contact")

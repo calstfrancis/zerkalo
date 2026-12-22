@@ -44,7 +44,7 @@
   } else if e.shape == "edu" {
     line2(strong(kit-headline(e)), when)
     text(size: 9.8pt)[#if e.field != none [#e.field#sep]#if kit-where(e) != none [#emph(kit-where(e))]]
-    if e.desc.len() > 0 { linebreak(); text(size: 9.5pt, fill: soft)[#e.desc.join("; ")] }
+    if e.desc.len() > 0 { linebreak(); text(size: 9.5pt, fill: soft)[#e.desc.join(" · ")] }
   } else if e.shape == "award" {
     line2([#strong(e.title)#if e.org != none [#sep#e.org]], when)
   } else if e.shape == "role" {
@@ -52,7 +52,7 @@
     if e.org != none { text(size: 9.8pt, e.org) }
   } else {
     line2(strong(e.title), when)
-    text(size: 9.8pt)[#if kit-where(e) != none [#emph(kit-where(e))]]
+    text(size: 9.8pt)[#if kit-where(e) != none [#emph(kit-where(e))]#if e.url != none [#kit-link(e.url, fill: rubric)]]
     if e.desc.len() > 0 {
       v(0.25em)
       list(marker: text(fill: rubric)[✠], spacing: 0.32em, indent: 0.4em, ..e.desc.map(d => [#d]))

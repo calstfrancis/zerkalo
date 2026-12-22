@@ -26,7 +26,7 @@
 #let head(title) = {
   v(1.3em, weak: true)
   block(below: 0.55em, sticky: true, height: 0pt,
-    place(top + left, dx: -(gutter - 0.5cm), dy: 0.05em,
+    place(top + left, dx: -(gutter - 0.5cm), dy: 0.62em,
       box(width: head-w, align(right, text(size: 10.5pt, weight: "bold", fill: accent)[#title]))))
   v(0pt)
 }

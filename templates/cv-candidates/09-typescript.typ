@@ -46,7 +46,7 @@
       #text(weight: "bold")[#kit-headline(e)]#if e.field != none [ (#e.field)]#if e.role != none [ :: #e.role]#tagline(e)
       #if kit-where(e) != none [\ #text(fill: soft)[\@ #kit-where(e)]]
       #if e.url != none [\ #kit-link(e.url, fill: accent)]
-      #for d in e.desc [\ #text(fill: accent)[\-] #d]
+      #if e.desc.len() > 0 { list(marker: text(fill: accent)[-], indent: 0pt, body-indent: 0.6em, spacing: 0.4em, ..e.desc.map(d => [#d])) }
     ]
   }
 }
@@ -62,7 +62,7 @@
   text(fill: soft)[phone], cv-phone,
   text(fill: soft)[web], kit-link(cv-links, fill: accent))
 #v(0.2em)
-#text(fill: soft)[#("─" * 72)]
+#line(length: 100%, stroke: (paint: soft, thickness: 0.6pt, dash: "dashed"))
 
 #if PROFILE != none { kit-profile(PROFILE, entry, head) } else {
   kit-section("Ministry", entry, head, category: "Ministry Position")

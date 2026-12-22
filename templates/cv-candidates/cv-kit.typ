@@ -178,7 +178,7 @@
     let tag-ok = tag == none or tag in kit-list(entry.at("tags", default: none))
     cat-ok and tag-ok
   })
-  let by-date = keys.sorted(key: k => kit-sort-key(data, k)).rev()
+  let by-date = keys.rev().sorted(key: k => kit-sort-key(data, k)).rev()
   let pinned = by-date.filter(k => data.at(k).at("order", default: none) != none)
     .sorted(key: k => data.at(k).at("order"))
   let rest = by-date.filter(k => data.at(k).at("order", default: none) == none)
@@ -215,7 +215,7 @@
       let tag-ok = tags.len() == 0 or tags.any(t => t in et)
       ((cat-ok and tag-ok) or k in inc) and k not in exc
     })
-    let by-date = keys.sorted(key: k => kit-sort-key(data, k)).rev()
+    let by-date = keys.rev().sorted(key: k => kit-sort-key(data, k)).rev()
     let pinned = by-date.filter(k => data.at(k).at("order", default: none) != none)
       .sorted(key: k => data.at(k).at("order"))
     let rest = by-date.filter(k => data.at(k).at("order", default: none) == none)

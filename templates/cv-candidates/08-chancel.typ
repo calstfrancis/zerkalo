@@ -64,7 +64,8 @@
 #head("Statement of Call")
 #pad(x: 1.2cm, text(style: "italic")[#cv-call])
 
-#if PROFILE != none { kit-profile(PROFILE, entry, head) } else {
+// Falls back to the fixed sections when the CV file has no such profile.
+#if PROFILE != none and PROFILE in kit-data.at("_profiles", default: (:)) { kit-profile(PROFILE, entry, head) } else {
   kit-section("Ministry Experience", entry, head, category: "Ministry Position")
   kit-section("Theological Education", entry, head, category: "Education")
   kit-section("Service to the Church", entry, head, category: ("Service", "Committee Appointment"))
