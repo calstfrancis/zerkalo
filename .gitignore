@@ -52,3 +52,6 @@ zerkalo.log
 font-preferences.toml
 keybindings.toml
 plan.md
+
+# Test fixtures: CVs as older Zerkalo versions wrote them
+!src/ui/template_dialog/testdata/*.typ
