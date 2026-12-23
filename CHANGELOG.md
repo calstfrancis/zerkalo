@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Eight new CV designs.** Ledger, Timeline, Folio, Compact, Margin, Broadsheet, Chancel and Typescript join Modern, Academic, Classic and Two-Column in New from Template and the CV Style button. They show everything Skrizhal keeps that the first four leave out: where each role was, degree and field of study, the venue of a publication, the event and your role at a talk, each language's level, and DOIs. Chancel is a ministry profile with a statement of call that follows a Skrizhal profile when your CV file has one; Folio gives languages level dots in a tinted sidebar; Compact fits one page and lists your Skrizhal tags as keywords. CVs you already have can switch to any of them from the CV Style button.
+
 ## [0.79.0] "Whole Folio" — 2026-12-19 — The whole document in the preview, and rubrics over several lines
 
 ### Changed

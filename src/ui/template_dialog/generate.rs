@@ -448,13 +448,181 @@ pub(crate) fn poetry_preset_key(preset: &str) -> &'static str {
 
 // ── CV template generator ─────────────────────────────────────────────────────
 
-pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
-    let cv_style = match s.style_idx {
-        1 => "academic",
-        2 => "classic",
-        3 => "sidebar",
-        _ => "modern",
+// ── CV designs ────────────────────────────────────────────────────────────────
+// The eight designs after the original four (see CV_STYLE_OPTIONS) keep their
+// page setup, header and heading look in cv-helpers.typ, so a CV document only
+// needs these hooks. They're constants because `upgrade_cv_preamble_for_designs`
+// writes the very same lines into documents made before the designs existed.
+
+/// Which helpers every CV document imports from the injected cv-helpers.typ.
+pub(crate) const CV_HELPERS_IMPORT: &str = "#import \"cv-helpers.typ\": cv-section, cv-profile, cv-has-profile, cv-is-design, cv-design-page, cv-design-heading, cv-design-header, cv-design-summary, cv-design-columns";
+
+/// Applies a design's page, fonts and footer; does nothing for the original four.
+pub(crate) const CV_DESIGN_PAGE_RULE: &str = "#show: cv-design-page.with(CV_STYLE)";
+
+/// First branch of `#let section(title, body) = {`, ahead of the original
+/// styles' `if CV_STYLE == "sidebar" {` branch it continues.
+pub(crate) const CV_SECTION_DESIGN_BRANCH: &str = "  if cv-is-design(CV_STYLE) {\n    cv-design-heading(CV_STYLE, title)\n  } else if CV_STYLE == \"sidebar\" {";
+
+/// The personal-details line the designs' header reads, empty by default.
+pub(crate) const CV_TAGLINE_DEFAULT: &str = "#let cv-tagline  = \"\"";
+
+/// Opens the header: a design draws its own, the original styles follow.
+pub(crate) const CV_DESIGN_HEADER_BRANCH: &str = "#if cv-is-design(CV_STYLE) {\n  cv-design-header(CV_STYLE, name: cv-name, email: cv-email, phone: cv-phone, location: cv-location, links: cv-links, tagline: cv-tagline)\n} else [";
+
+/// The original first header branch, now inside the design branch's else.
+pub(crate) const CV_MODERN_HEADER_OPEN: &str = "#if CV_STYLE == \"modern\" [";
+
+/// Whether `style` is one of the cv-helpers.typ designs rather than one of
+/// the original four styles.
+pub(crate) fn is_cv_design(style: &str) -> bool {
+    matches!(
+        style,
+        "ledger"
+            | "timeline"
+            | "folio"
+            | "compact"
+            | "margin"
+            | "broadsheet"
+            | "chancel"
+            | "typescript"
+    )
+}
+
+/// The shape of a CV style's document body. Styles in the same family share
+/// one body, so switching between them only flips CV_STYLE; crossing families
+/// regenerates the body (see `EditorPane::apply_cv_style` and
+/// `apply_body_splice_reporting`).
+pub fn cv_body_family(style: &str) -> &'static str {
+    match style {
+        "sidebar" => "sidebar",
+        "folio" => "folio",
+        "compact" => "compact",
+        "chancel" => "chancel",
+        _ => "flat",
+    }
+}
+
+/// Brings a CV document made before the designs existed up to date, so it can
+/// switch to one from the format bar: imports the design helpers, adds the
+/// design branches to `#section` and the header, and defines `cv-tagline`.
+/// Returns `None` when the preamble doesn't have the lines "New from Template"
+/// wrote (edited by hand), rather than guessing.
+pub(crate) fn upgrade_cv_preamble_for_designs(text: &str) -> Option<String> {
+    if text.contains(CV_DESIGN_PAGE_RULE) {
+        return Some(text.to_string());
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let import_at = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with("#import \"cv-helpers.typ\":"))?;
+    let section_at = lines
+        .iter()
+        .position(|l| l.trim() == "#let section(title, body) = {")?;
+    if lines.get(section_at + 1).map(|l| l.trim()) != Some("if CV_STYLE == \"sidebar\" {") {
+        return None;
+    }
+    let header_at = lines
+        .iter()
+        .position(|l| l.trim() == CV_MODERN_HEADER_OPEN)?;
+    let links_at = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with("#let cv-links"))?;
+    if !(import_at < section_at && links_at < header_at) {
+        return None;
+    }
+    let has_tagline = lines
+        .iter()
+        .any(|l| l.trim_start().starts_with("#let cv-tagline"));
+
+    // The original header is one `#if … [ … ] else if … [ … ] else [ … ]`
+    // chain ending at the first column-0 `]` after it; the design branch
+    // wraps it in an `else [ … ]`, so that `]` gets a partner.
+    let header_end = (header_at + 1..lines.len()).find(|&i| lines[i] == "]")?;
+
+    let mut out = String::with_capacity(text.len() + 1024);
+    for (i, line) in lines.iter().enumerate() {
+        if i == import_at {
+            out.push_str(CV_HELPERS_IMPORT);
+            out.push('\n');
+            out.push_str(CV_DESIGN_PAGE_RULE);
+        } else if i == section_at + 1 {
+            out.push_str(CV_SECTION_DESIGN_BRANCH);
+        } else if i == header_at {
+            out.push_str(CV_DESIGN_HEADER_BRANCH);
+            out.push('\n');
+            out.push_str(line);
+        } else if i == header_end {
+            out.push_str(line);
+            out.push_str("\n]");
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+        if i == links_at && !has_tagline {
+            out.push_str(CV_TAGLINE_DEFAULT);
+            out.push('\n');
+        }
+    }
+    if !text.ends_with('\n') {
+        out.pop();
+    }
+    Some(out)
+}
+
+/// The format bar's CV style switch, as pure text: retags CV_STYLE and the
+/// `@zerkalo-cv-style` marker, adds the design hooks to an older CV first
+/// when switching to a design, and rebuilds the body when the two styles'
+/// body families differ (see `cv_body_family`). `None` when an older CV's
+/// preamble was edited so the hooks can't be added safely.
+pub(crate) fn switch_cv_style_text(text: &str, style: &str) -> Option<String> {
+    let text = if is_cv_design(style) {
+        upgrade_cv_preamble_for_designs(text)?
+    } else {
+        text.to_string()
     };
+    let retagged: String = text
+        .lines()
+        .map(|line| {
+            let t = line.trim_start();
+            if t.starts_with("#let CV_STYLE =") {
+                format!("#let CV_STYLE = \"{style}\"")
+            } else if t.starts_with("// @zerkalo-cv-style:") {
+                format!("// @zerkalo-cv-style: {style}")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let retagged = if text.ends_with('\n') {
+        format!("{retagged}\n")
+    } else {
+        retagged
+    };
+
+    // Two-Column, Folio, Compact and Chancel each have a structurally
+    // different body (a #grid split or a profile, written once at
+    // document-creation time); every other style shares one flat body and
+    // re-styles from it just by flipping CV_STYLE. Crossing between body
+    // families needs the body itself rebuilt, or the old layout would stay in
+    // place under the new style.
+    let old_style = parse_cv_style(&text).unwrap_or_else(|| "modern".to_string());
+    if cv_body_family(&old_style) == cv_body_family(style) {
+        return Some(retagged);
+    }
+    Some(match retagged.find("// ── Document body") {
+        Some(pos) => format!("{}{}", &retagged[..pos], generate_cv_body(style)),
+        None => retagged,
+    })
+}
+
+pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
+    // CV_STYLE_OPTIONS is index-aligned with style_idx (see its doc comment).
+    let cv_style = CV_STYLE_OPTIONS
+        .get(s.style_idx)
+        .map(|(_, k, _)| *k)
+        .unwrap_or("modern");
     // "custom" is a Zerkalo selector, not a Typst paper name — emitting it as
     // one gives "expected paper name", so it becomes explicit width/height
     // exactly as the academic generator does.
@@ -545,6 +713,10 @@ pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
         out,
         "// Change CV_STYLE to switch theme: \"modern\" | \"academic\" | \"classic\" | \"sidebar\""
     );
+    let _ = writeln!(
+        out,
+        "// or a design: \"ledger\" | \"timeline\" | \"folio\" | \"compact\" | \"margin\" | \"broadsheet\" | \"chancel\" | \"typescript\""
+    );
     let _ = writeln!(out, "#let CV_STYLE = \"{cv_style}\"");
     let _ = writeln!(out);
 
@@ -575,7 +747,12 @@ pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
         out,
         "// ── Skrizhal CV data ─────────────────────────────────────────────────────"
     );
-    let _ = writeln!(out, "#import \"cv-helpers.typ\": cv-section");
+    let _ = writeln!(out, "{CV_HELPERS_IMPORT}");
+    let _ = writeln!(
+        out,
+        "// Designs (Ledger, Timeline, …) bring their own page, fonts and footer:"
+    );
+    let _ = writeln!(out, "{CV_DESIGN_PAGE_RULE}");
     let _ = writeln!(out);
 
     // ── Helper functions ─────────────────────────────────────────────────────
@@ -588,7 +765,7 @@ pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
     // #section — sidebar style uses a plain native heading (no rule, no manual
     // spacing) to match a hand-written CV's `== Heading` exactly.
     let _ = writeln!(out, "#let section(title, body) = {{");
-    let _ = writeln!(out, "  if CV_STYLE == \"sidebar\" {{");
+    let _ = writeln!(out, "{CV_SECTION_DESIGN_BRANCH}");
     let _ = writeln!(out, "    heading(level: 2)[#title]");
     let _ = writeln!(out, "  }} else {{");
     let _ = writeln!(out, "    v(0.9em)");
@@ -656,10 +833,17 @@ pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
     let _ = writeln!(out, "#let cv-phone    = \"{}\"", typst_str(phone));
     let _ = writeln!(out, "#let cv-location = \"{}\"", typst_str(location));
     let _ = writeln!(out, "#let cv-links    = \"{}\"", typst_str(links));
+    let _ = writeln!(
+        out,
+        "// A short line under your name, e.g. your role (shown by the designs)"
+    );
+    let _ = writeln!(out, "{CV_TAGLINE_DEFAULT}");
     let _ = writeln!(out);
 
+    // Designs draw their own header (cv-helpers.typ's cv-design-header).
+    let _ = writeln!(out, "{CV_DESIGN_HEADER_BRANCH}");
     // Modern header: large tracked name, accent-colored contact row, thick rule
-    let _ = writeln!(out, "#if CV_STYLE == \"modern\" [");
+    let _ = writeln!(out, "{CV_MODERN_HEADER_OPEN}");
     let _ = writeln!(out, "  #align(center)[");
     let _ = writeln!(
         out,
@@ -710,6 +894,8 @@ pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
     let _ = writeln!(out, "  #v(0.4em)");
     let _ = writeln!(out, "  #line(length: 100%, stroke: 0.5pt)");
     let _ = writeln!(out, "]");
+    // Closes CV_DESIGN_HEADER_BRANCH's `else [`.
+    let _ = writeln!(out, "]");
     let _ = writeln!(out);
     out.push_str(&generate_cv_body(cv_style));
     out
@@ -724,7 +910,8 @@ pub(crate) fn generate_cv_template(s: &TemplateSettings) -> String {
 /// no regeneration needed) header colors/fonts above this point.
 pub fn generate_cv_body(cv_style: &str) -> String {
     let mut out = String::new();
-    if cv_style != "sidebar" {
+    let family = cv_body_family(cv_style);
+    if family == "flat" {
         let _ = writeln!(out, "#v(0.6em)");
         let _ = writeln!(out);
     }
@@ -736,14 +923,27 @@ pub fn generate_cv_body(cv_style: &str) -> String {
     );
     let _ = writeln!(out);
 
-    if cv_style == "sidebar" {
-        return generate_cv_sidebar_body(out);
+    match family {
+        "sidebar" => return generate_cv_sidebar_body(out),
+        "folio" => return generate_cv_folio_body(out),
+        "compact" => return generate_cv_compact_body(out),
+        "chancel" => return generate_cv_chancel_body(out),
+        _ => {}
     }
 
     let _ = writeln!(out, "// Toggle optional sections per application");
     let _ = writeln!(out, "#let show-presentations = true");
     let _ = writeln!(out, "#let show-extracurricular = true");
     let _ = writeln!(out);
+    if is_cv_design(cv_style) {
+        let _ = writeln!(
+            out,
+            "// A short summary under your name. Leave it empty to hide it."
+        );
+        let _ = writeln!(out, "#let cv-summary = \"\"");
+        let _ = writeln!(out, "#cv-design-summary(CV_STYLE, cv-summary)");
+        let _ = writeln!(out);
+    }
     let _ = writeln!(out, "#section(\"Experience\")[");
     let _ = writeln!(
         out,
@@ -758,7 +958,13 @@ pub fn generate_cv_body(cv_style: &str) -> String {
     );
     let _ = writeln!(out, "]");
     let _ = writeln!(out);
-    let _ = writeln!(out, "#section(\"Skills\")[");
+    // Designs show each language's level, so the section says what it holds.
+    let skills = if is_cv_design(cv_style) {
+        "Languages"
+    } else {
+        "Skills"
+    };
+    let _ = writeln!(out, "#section(\"{skills}\")[");
     let _ = writeln!(
         out,
         "  #cv-section(category: \"Language Skill\", style: CV_STYLE, mode: \"tags\")"
@@ -878,6 +1084,178 @@ pub(crate) fn generate_cv_sidebar_body(mut out: String) -> String {
     let _ = writeln!(out, "  ],");
     let _ = writeln!(out, ")");
 
+    out
+}
+
+// ── CV: design bodies ─────────────────────────────────────────────────────────
+// Folio, Compact and Chancel each lay the page out differently enough to need
+// their own body; the other designs share the flat body above. All of them
+// still use #section and #cv-section, so the entries come from Skrizhal.
+
+fn write_lines(out: &mut String, lines: &[&str]) {
+    for line in lines {
+        let _ = writeln!(out, "{line}");
+    }
+}
+
+/// Folio: sidebar (name, contact, education, languages, recognition) beside
+/// a main column.
+pub(crate) fn generate_cv_folio_body(mut out: String) -> String {
+    write_lines(
+        &mut out,
+        &[
+            "// Toggle optional sections per application",
+            "#let show-presentations = true",
+            "#let show-extracurricular = true",
+            "",
+            "// A brief profile at the top of the main column. Leave it empty to hide it.",
+            "#let cv-summary = \"A brief 2\u{2013}3 sentence summary goes here \u{2014} your background, key strengths, and what you're looking for next.\"",
+            "",
+            "#cv-design-columns(CV_STYLE,",
+            "  // ── Sidebar ────────────────────────────────────────────────────────",
+            "  [",
+            "    #cv-design-header(CV_STYLE, name: cv-name, email: cv-email, phone: cv-phone, location: cv-location, links: cv-links, tagline: cv-tagline, side: true)",
+            "    #section(\"Education\")[",
+            "      #cv-section(category: \"Education\", style: CV_STYLE)",
+            "    ]",
+            "    #section(\"Languages\")[",
+            "      #cv-section(category: \"Language Skill\", style: CV_STYLE, mode: \"tags\")",
+            "    ]",
+            "    #section(\"Recognition\")[",
+            "      #cv-section(category: (\"Award\", \"Certification\"), style: CV_STYLE)",
+            "    ]",
+            "  ],",
+            "  // ── Main column ────────────────────────────────────────────────────",
+            "  [",
+            "    #if cv-summary != \"\" [",
+            "      #section(\"Profile\")[#cv-summary]",
+            "    ]",
+            "    #section(\"Experience\")[",
+            "      #cv-section(category: (\"Employment\", \"Ministry Position\"), style: CV_STYLE)",
+            "    ]",
+            "    #if show-presentations [",
+            "      #section(\"Writing & Speaking\")[",
+            "        #cv-section(category: (\"Publication\", \"Presentation\"), style: CV_STYLE)",
+            "      ]",
+            "    ]",
+            "    #if show-extracurricular [",
+            "      #section(\"Service & Community\")[",
+            "        #cv-section(category: (\"Service\", \"Committee Appointment\", \"Volunteer\", \"Project\"), style: CV_STYLE)",
+            "      ]",
+            "    ]",
+            "  ],",
+            ")",
+        ],
+    );
+    out
+}
+
+/// Compact: one dense page, short sections side by side.
+pub(crate) fn generate_cv_compact_body(mut out: String) -> String {
+    write_lines(
+        &mut out,
+        &[
+            "// Toggle optional sections per application",
+            "#let show-presentations = true",
+            "#let show-extracurricular = true",
+            "",
+            "// A short summary under your name. Leave it empty to hide it.",
+            "#let cv-summary = \"\"",
+            "#cv-design-summary(CV_STYLE, cv-summary)",
+            "",
+            "#section(\"Experience\")[",
+            "  #cv-section(category: (\"Employment\", \"Ministry Position\"), style: CV_STYLE)",
+            "]",
+            "",
+            "#section(\"Education\")[",
+            "  #cv-section(category: \"Education\", style: CV_STYLE)",
+            "]",
+            "",
+            "#grid(columns: (1fr, 1fr), column-gutter: 1.2em,",
+            "  [",
+            "    #if show-presentations [",
+            "      #section(\"Writing & Speaking\")[",
+            "        #cv-section(category: (\"Publication\", \"Presentation\"), style: CV_STYLE)",
+            "      ]",
+            "    ]",
+            "  ],",
+            "  [",
+            "    #if show-extracurricular [",
+            "      #section(\"Service\")[",
+            "        #cv-section(category: (\"Service\", \"Committee Appointment\", \"Volunteer\", \"Project\"), style: CV_STYLE)",
+            "      ]",
+            "    ]",
+            "  ],",
+            ")",
+            "",
+            "#grid(columns: (1fr, 1fr), column-gutter: 1.2em,",
+            "  [",
+            "    #section(\"Awards & Honours\")[",
+            "      #cv-section(category: (\"Award\", \"Certification\"), style: CV_STYLE)",
+            "    ]",
+            "  ],",
+            "  [",
+            "    #section(\"Languages\")[",
+            "      #cv-section(category: \"Language Skill\", style: CV_STYLE, mode: \"tags\")",
+            "    ]",
+            "  ],",
+            ")",
+        ],
+    );
+    out
+}
+
+/// Chancel: a statement of call, then a Skrizhal profile when the CV file has
+/// the one named in CV_PROFILE, or fixed ministry sections when it doesn't.
+pub(crate) fn generate_cv_chancel_body(mut out: String) -> String {
+    write_lines(
+        &mut out,
+        &[
+            "// Toggle optional sections per application (used when no profile is set)",
+            "#let show-presentations = true",
+            "#let show-extracurricular = true",
+            "",
+            "// Your statement of call. Leave it empty to hide it.",
+            "#let cv-call = \"A few sentences on your sense of call \u{2014} what draws you to ministry and what you hope to offer.\"",
+            "#if cv-call != \"\" [",
+            "  #section(\"Statement of Call\")[#cv-design-summary(CV_STYLE, cv-call)]",
+            "]",
+            "",
+            "// Lay the CV out from a Skrizhal profile (made in Skrizhal's CV Profiles",
+            "// dialog). Set to \"\" to always use the sections below.",
+            "#let CV_PROFILE = \"ministry\"",
+            "",
+            "#if cv-has-profile(CV_PROFILE) {",
+            "  cv-profile(CV_PROFILE, style: CV_STYLE)",
+            "} else [",
+            "  #section(\"Ministry Experience\")[",
+            "    #cv-section(category: \"Ministry Position\", style: CV_STYLE)",
+            "  ]",
+            "  #section(\"Education\")[",
+            "    #cv-section(category: \"Education\", style: CV_STYLE)",
+            "  ]",
+            "  #section(\"Leadership in Community\")[",
+            "    #cv-section(category: (\"Employment\", \"Volunteer\", \"Project\"), style: CV_STYLE)",
+            "  ]",
+            "  #if show-extracurricular [",
+            "    #section(\"Service to the Church\")[",
+            "      #cv-section(category: (\"Service\", \"Committee Appointment\"), style: CV_STYLE)",
+            "    ]",
+            "  ]",
+            "  #if show-presentations [",
+            "    #section(\"Writing & Speaking\")[",
+            "      #cv-section(category: (\"Publication\", \"Presentation\"), style: CV_STYLE)",
+            "    ]",
+            "  ]",
+            "  #section(\"Training & Recognition\")[",
+            "    #cv-section(category: (\"Certification\", \"Award\"), style: CV_STYLE)",
+            "  ]",
+            "  #section(\"Languages\")[",
+            "    #cv-section(category: \"Language Skill\", style: CV_STYLE, mode: \"tags\")",
+            "  ]",
+            "]",
+        ],
+    );
     out
 }
 

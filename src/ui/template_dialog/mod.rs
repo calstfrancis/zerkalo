@@ -50,19 +50,41 @@ const CITATION_STYLES: &[(&str, &str)] = &[
 // CV mode reuses the same "Style" ComboRow (and the same underlying
 // `style_idx` field) as citation styles above — the raw index is what
 // actually flows through to `generate_cv_template`'s `cv_style` dispatch
-// (0=modern, 1=academic, 2=classic, 3=sidebar/Two-Column), so the two lists
-// must stay index-aligned for their first four entries. This table swaps in
+// (0=modern, 1=academic, 2=classic, 3=sidebar/Two-Column, 4.. the designs
+// in cv-helpers.typ), so this list can never grow longer than
+// CITATION_STYLES (see the test cv_styles_fit_in_the_shared_style_row). This table swaps in
 // CV-relevant names + descriptions for that row while CV Mode is on, instead
 // of showing meaningless citation-style names ("MLA") for what's actually a
 // CV style choice.
-const CV_STYLE_OPTIONS: &[(&str, &str, &str)] = &[
+pub(crate) const CV_STYLE_OPTIONS: &[(&str, &str, &str)] = &[
     ("Modern", "modern", "Clean résumé with colour accents · compact margins"),
     ("Academic", "academic", "Traditional academic CV with ruled section headers"),
     ("Classic", "classic", "Minimal timeless résumé · clean lines, no colour"),
     ("Two-Column", "sidebar", "Full-width Profile summary above a sidebar (Education, Skills & Awards) beside a main Experience column"),
+    // The designs below keep their page setup, header and headings in
+    // cv-helpers.typ, and show every field Skrizhal stores (location,
+    // degree, venue, event, role, language level, DOI).
+    ("Ledger", "ledger", "Academic CV with dates in a left column · serif, small-caps headings"),
+    ("Timeline", "timeline", "Sans-serif entries down a rail · current roles highlighted"),
+    ("Folio", "folio", "Tinted sidebar with contact, education and language levels beside the main column"),
+    ("Compact", "compact", "Dense one-page résumé · short sections side by side, tags as keywords"),
+    ("Margin", "margin", "Headings hang in a wide left margin · New Computer Modern"),
+    ("Broadsheet", "broadsheet", "Bold editorial name, numbered sections, one orange accent"),
+    ("Chancel", "chancel", "Centred ministry profile with a statement of call · follows a Skrizhal profile"),
+    ("Typescript", "typescript", "Monospaced, plain-text feel · Skrizhal tags beside each entry"),
 ];
 
-/// Maps a `@zerkalo-cv-style` key ("modern"/"academic"/"classic"/"sidebar")
+/// The display name for a `@zerkalo-cv-style` key ("sidebar" -> "Two-Column"),
+/// falling back to "Modern" like the rest of CV mode does for unknown keys.
+pub(crate) fn cv_style_display_name(key: &str) -> &'static str {
+    CV_STYLE_OPTIONS
+        .iter()
+        .find(|(_, k, _)| *k == key)
+        .map(|(n, _, _)| *n)
+        .unwrap_or("Modern")
+}
+
+/// Maps a `@zerkalo-cv-style` key ("modern", "sidebar", "ledger", …)
 /// to its index in both `CV_STYLE_OPTIONS` and the citation-style-aliased
 /// `style_idx` field — see `CV_STYLE_OPTIONS`'s doc comment.
 pub(crate) fn cv_style_index(key: &str) -> Option<usize> {
@@ -4728,6 +4750,49 @@ volunteer-role:
 french:
   category: Language Skill
   title: French (conversational)
+greek:
+  category: Language Skill
+  title: Koine Greek
+  language: Koine Greek
+  proficiency: Reading
+paper:
+  category: Publication
+  title: Sabbath Economics
+  author: [Jane Doe, Sam Roe]
+  venue: Journal of Practical Theology 12
+  date: 2025-04
+  doi: 10.5555/jpt.2025.0412
+committee:
+  category: Committee Appointment
+  title: Affirming Ministries Working Group
+  organization: Regional Council
+  role: Member
+  date: 2024-11/
+mdiv-new:
+  category: Education
+  title: Master of Divinity
+  degree: Master of Divinity
+  field-of-study: Pastoral Ministry
+  organization: Atlantic School of Theology
+  location: Halifax, NS
+  date: 2024-09/
+  description: Candidate for ministry
+hymns:
+  category: Project
+  title: Open Hymn Concordance
+  url: example.ca/hymns
+  date: 2023/
+_profiles:
+  ministry:
+    label: Ministry profile
+    sections:
+      - heading: Ministry Experience
+        categories: [Ministry Position]
+      - heading: Languages
+        categories: [Language Skill]
+      - heading: Writing
+        categories: [Publication]
+        exclude: [paper]
 "#;
 
         fn settings_with_style(style_idx: usize) -> TemplateSettings {
@@ -4772,7 +4837,7 @@ french:
             }
         }
 
-        for style_idx in 0..=3 {
+        for style_idx in 0..CV_STYLE_OPTIONS.len() {
             let settings = settings_with_style(style_idx);
             let src = generate_typst_template(&settings);
 
@@ -4804,6 +4869,144 @@ french:
 
             let _ = std::fs::remove_file(&path);
         }
+    }
+
+    #[test]
+    fn cv_styles_fit_in_the_shared_style_row() {
+        // style_idx is shared with CITATION_STYLES (see CV_STYLE_OPTIONS),
+        // so a CV style past its end couldn't be picked or saved.
+        assert!(CV_STYLE_OPTIONS.len() <= CITATION_STYLES.len());
+        for (_, key, _) in CV_STYLE_OPTIONS {
+            assert_eq!(
+                cv_style_display_name(key),
+                CV_STYLE_OPTIONS[cv_style_index(key).unwrap()].0
+            );
+        }
+        // Every design generate.rs knows is offered, and the other way round.
+        for (_, key, _) in &CV_STYLE_OPTIONS[4..] {
+            assert!(is_cv_design(key), "{key} should be a design");
+        }
+        for (_, key, _) in &CV_STYLE_OPTIONS[..4] {
+            assert!(!is_cv_design(key), "{key} is one of the original styles");
+        }
+        let helpers = include_str!("../../../templates/cv-helpers.typ");
+        for (_, key, _) in &CV_STYLE_OPTIONS[4..] {
+            assert!(
+                helpers.contains(&format!("\"{key}\"")),
+                "cv-helpers.typ has no design called {key}"
+            );
+        }
+    }
+
+    /// Generates a CV in every style, switches it to every other style the way
+    /// the format bar does, and compiles the result with Skrizhal data — and
+    /// does the same for CVs made by 0.79.0, before the designs existed.
+    #[test]
+    fn every_cv_style_switches_to_every_other_and_compiles() {
+        use std::collections::HashMap;
+
+        let cv_data = "job:\n  category: Employment\n  title: Organiser\n  organization: Food Commons\n  location: Halifax, NS\n  date: 2016-06/2024-06\n  description: [Built a coalition]\n\
+            deg:\n  category: Education\n  title: MDiv\n  degree: Master of Divinity\n  field-of-study: Ministry\n  organization: AST\n  date: 2024/\n\
+            fr:\n  category: Language Skill\n  title: French\n  language: French\n  proficiency: Advanced (C1)\n\
+            talk:\n  category: Presentation\n  title: Kitchen Table\n  event-name: Faith and Ecology\n  role: Paper\n  date: 2025-06\n";
+        let cv_helpers_src = include_str!("../../../templates/cv-helpers.typ");
+        let mut overrides = HashMap::new();
+        overrides.insert(
+            std::path::PathBuf::from("/tmp/cv-helpers.typ"),
+            cv_helpers_src.to_string(),
+        );
+        let mut inputs = HashMap::new();
+        inputs.insert("skrizhal-cv-data".to_string(), cv_data.to_string());
+
+        let mut sources: Vec<(String, String)> = Vec::new();
+        for (idx, (_, key, _)) in CV_STYLE_OPTIONS.iter().enumerate() {
+            let mut s = matrix_base();
+            s.body_kind = BodyKind::Cv;
+            s.style_idx = idx;
+            sources.push((format!("new {key}"), generate_typst_template(&s)));
+        }
+        sources.push((
+            "0.79.0 modern".into(),
+            include_str!("testdata/cv-0.79.0-modern.typ").to_string(),
+        ));
+        sources.push((
+            "0.79.0 sidebar".into(),
+            include_str!("testdata/cv-0.79.0-sidebar.typ").to_string(),
+        ));
+
+        let mut failures = Vec::new();
+        for (label, src) in &sources {
+            for (_, to, _) in CV_STYLE_OPTIONS {
+                let Some(switched) = switch_cv_style_text(src, to) else {
+                    failures.push(format!("{label} -> {to}: refused to switch"));
+                    continue;
+                };
+                assert_eq!(parse_cv_style(&switched).as_deref(), Some(*to));
+                assert!(switched.contains(&format!("#let CV_STYLE = \"{to}\"")));
+                static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let path = std::path::PathBuf::from(format!(
+                    "/tmp/zerkalo_test_cv_switch_all_{}_{}.typ",
+                    std::process::id(),
+                    n
+                ));
+                std::fs::write(&path, &switched).unwrap();
+                if let Err(e) =
+                    crate::compiler::compile_to_pdf_bytes(&path, &overrides, &inputs, None)
+                {
+                    failures.push(format!("{label} -> {to}: {e:?}"));
+                }
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn an_older_cv_keeps_its_own_look_until_it_switches_to_a_design() {
+        let old = include_str!("testdata/cv-0.79.0-modern.typ");
+        // Switching among the original styles leaves the preamble alone.
+        let academic = switch_cv_style_text(old, "academic").unwrap();
+        assert!(!academic.contains(CV_DESIGN_PAGE_RULE));
+        // A design adds its hooks once, and keeps the name and body.
+        let ledger = switch_cv_style_text(old, "ledger").unwrap();
+        assert_eq!(ledger.matches(CV_DESIGN_PAGE_RULE).count(), 1);
+        assert!(ledger.contains("#let cv-name     = \"Jane Doe\""));
+        assert!(ledger.contains(CV_TAGLINE_DEFAULT));
+        assert!(ledger.contains("#section(\"Experience\")["));
+        // Switching again doesn't add them twice.
+        let timeline = switch_cv_style_text(&ledger, "timeline").unwrap();
+        assert_eq!(timeline.matches(CV_DESIGN_PAGE_RULE).count(), 1);
+        assert_eq!(timeline.matches("#let cv-tagline").count(), 1);
+        // A preamble edited past recognition is left alone, not guessed at.
+        let edited = old.replace("#let section(title, body) = {", "#let section(t, b) = {");
+        assert!(switch_cv_style_text(&edited, "ledger").is_none());
+        assert!(switch_cv_style_text(&edited, "classic").is_some());
+    }
+
+    #[test]
+    fn cv_body_families_rebuild_the_body_only_across_families() {
+        let mut s = matrix_base();
+        s.body_kind = BodyKind::Cv;
+        s.style_idx = cv_style_index("ledger").unwrap();
+        let ledger = generate_typst_template(&s);
+        let edited = ledger.replace(
+            "#let show-presentations = true",
+            "#let show-presentations = false",
+        );
+        // Ledger -> Margin: same flat body, so the edit survives.
+        let margin = switch_cv_style_text(&edited, "margin").unwrap();
+        assert!(margin.contains("#let show-presentations = false"));
+        // Ledger -> Folio: a body of its own, with the sidebar columns.
+        let folio = switch_cv_style_text(&edited, "folio").unwrap();
+        assert!(folio.contains("#cv-design-columns(CV_STYLE,"));
+        // Folio -> Chancel: a statement of call and a profile.
+        let chancel = switch_cv_style_text(&folio, "chancel").unwrap();
+        assert!(chancel.contains("#let CV_PROFILE = \"ministry\""));
+        assert!(!chancel.contains("#cv-design-columns("));
+        // Chancel -> Two-Column: back to the original sidebar grid.
+        let sidebar = switch_cv_style_text(&chancel, "sidebar").unwrap();
+        assert!(sidebar.contains("columns: (1fr, 2fr)"));
     }
 
     #[test]

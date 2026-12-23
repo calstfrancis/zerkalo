@@ -823,7 +823,7 @@ impl EditorPane {
         // Wire CV style buttons
         {
             let mut child_opt = cv_style_popover_box.first_child();
-            for style in &["modern", "academic", "classic", "sidebar"] {
+            for (_, style, _) in super::template_dialog::CV_STYLE_OPTIONS {
                 let Some(child) = child_opt else { break };
                 let next = child.next_sibling();
                 let Some(btn) = child.downcast_ref::<Button>() else {
@@ -1872,13 +1872,8 @@ impl EditorPane {
     pub fn update_cv_style_label(&self, content: &str) {
         let style =
             super::template_dialog::parse_cv_style(content).unwrap_or_else(|| "modern".to_string());
-        let display = match style.as_str() {
-            "academic" => "Academic",
-            "classic" => "Classic",
-            "sidebar" => "Two-Column",
-            _ => "Modern",
-        };
-        self.cv_style_label.set_text(display);
+        self.cv_style_label
+            .set_text(super::template_dialog::cv_style_display_name(&style));
     }
 
     pub fn apply_cv_style(&self, style: &str) {
@@ -1889,48 +1884,13 @@ impl EditorPane {
         // include_hidden_chars=true: simple mode marks the preamble invisible; without
         // this flag buf.text() silently drops it and the full-buffer replace wipes it.
         let text = buf.text(&start, &end, true).to_string();
-        let new_text: String = text
-            .lines()
-            .map(|line| {
-                let t = line.trim_start();
-                if t.starts_with("#let CV_STYLE =") {
-                    format!("#let CV_STYLE = \"{style}\"")
-                } else if t.starts_with("// @zerkalo-cv-style:") {
-                    format!("// @zerkalo-cv-style: {style}")
-                } else {
-                    line.to_string()
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        let new_text = if text.ends_with('\n') {
-            format!("{new_text}\n")
-        } else {
-            new_text
-        };
-
-        // "Two-Column" (sidebar) is the only style with a structurally different
-        // body (a #grid columns split, written once at document-creation time —
-        // see generate_cv_sidebar_body). The other three styles re-color/re-font
-        // from the same flat single-column body just by flipping CV_STYLE above,
-        // no regeneration needed. But crossing sidebar<->non-sidebar needs the
-        // body itself rebuilt, or switching *out* of Two-Column would leave the
-        // old two-column grid in place — the body would keep rendering columnar
-        // even though the header now says "Modern"/"Academic"/"Classic".
-        let old_style = super::template_dialog::parse_cv_style(&text);
-        let old_is_sidebar = old_style.as_deref() == Some("sidebar");
-        let new_is_sidebar = style == "sidebar";
-        let new_text = if old_is_sidebar != new_is_sidebar {
-            match new_text.find("// ── Document body") {
-                Some(pos) => {
-                    let mut spliced = new_text[..pos].to_string();
-                    spliced.push_str(&super::template_dialog::generate_cv_body(style));
-                    spliced
-                }
-                None => new_text,
-            }
-        } else {
-            new_text
+        let Some(new_text) = super::template_dialog::switch_cv_style_text(&text, style) else {
+            // The preamble was edited by hand so the design hooks can't be
+            // added safely (see upgrade_cv_preamble_for_designs).
+            tracing::warn!(
+                "CV style: preamble lacks the generated lines; not switching to {style}"
+            );
+            return;
         };
 
         buf.begin_user_action();
@@ -1940,13 +1900,8 @@ impl EditorPane {
         buf.end_user_action();
         let sm = *self.simple_mode.borrow();
         apply_simple_mode_tag(&buf, sm);
-        let display = match style {
-            "academic" => "Academic",
-            "classic" => "Classic",
-            "sidebar" => "Two-Column",
-            _ => "Modern",
-        };
-        self.cv_style_label.set_text(display);
+        self.cv_style_label
+            .set_text(super::template_dialog::cv_style_display_name(style));
     }
 
     pub fn set_on_focus_toggle(&self, f: impl Fn(bool) + 'static) {

@@ -431,7 +431,9 @@ pub fn apply_body_splice_reporting(existing: &str, fresh: &str) -> (String, Spli
             let old_cv_style = parse_cv_style(&existing[..old_p]);
             let new_cv_style = parse_cv_style(&fresh_preamble);
             if let (Some(old_style), Some(new_style)) = (&old_cv_style, &new_cv_style) {
-                if (old_style == "sidebar") != (new_style == "sidebar") {
+                // Folio, Compact and Chancel have bodies of their own too —
+                // see cv_body_family.
+                if cv_body_family(old_style) != cv_body_family(new_style) {
                     return (
                         format!("{fresh_preamble}{}", generate_cv_body(new_style)),
                         SpliceOutcome::BodyRegenerated,

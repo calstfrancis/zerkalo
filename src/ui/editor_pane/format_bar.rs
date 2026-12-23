@@ -316,16 +316,10 @@ pub(super) fn build_format_bar() -> FormatBar {
     cv_style_popover_box.set_margin_bottom(4);
     cv_style_popover_box.set_margin_start(4);
     cv_style_popover_box.set_margin_end(4);
-    // Descriptions mirror the CV presets in the "New from template" gallery
-    // (see TEMPLATE_PRESETS in template_dialog.rs) so switching style here
-    // carries the same explanation as picking it there.
-    const CV_STYLE_DESCRIPTIONS: &[(&str, &str)] = &[
-        ("Modern", "Clean résumé with colour accents, compact margins"),
-        ("Academic", "Traditional academic CV with ruled section headers"),
-        ("Classic", "Minimal timeless résumé, clean lines, no colour"),
-        ("Two-Column", "Profile summary above a sidebar (Education, Skills & Awards) beside a main Experience column"),
-    ];
-    for (label, desc) in CV_STYLE_DESCRIPTIONS {
+    // Same names and descriptions as the CV Style row in "New from
+    // Template", and in the same order — editor_pane.rs wires each row to the
+    // style key at the same position in CV_STYLE_OPTIONS.
+    for (label, _, desc) in crate::ui::template_dialog::CV_STYLE_OPTIONS {
         let row = Button::new();
         row.add_css_class("flat");
         row.set_halign(gtk4::Align::Start);
@@ -346,7 +340,13 @@ pub(super) fn build_format_bar() -> FormatBar {
         row.set_child(Some(&row_box));
         cv_style_popover_box.append(&row);
     }
-    cv_style_popover.set_child(Some(&cv_style_popover_box));
+    // Twelve styles is taller than some screens; scroll past a point.
+    let cv_style_scroller = gtk4::ScrolledWindow::new();
+    cv_style_scroller.set_hscrollbar_policy(gtk4::PolicyType::Never);
+    cv_style_scroller.set_propagate_natural_height(true);
+    cv_style_scroller.set_max_content_height(460);
+    cv_style_scroller.set_child(Some(&cv_style_popover_box));
+    cv_style_popover.set_child(Some(&cv_style_scroller));
     cv_style_popover.set_autohide(true);
 
     let cv_style_btn = Button::new();
