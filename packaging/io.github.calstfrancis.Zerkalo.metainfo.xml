@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.80.0" date="2026-12-24">
+      <description>
+        <p>0.80.0 "Eight Hands" — eight new CV designs: Ledger, Timeline, Folio, Compact, Margin, Broadsheet, Chancel and Typescript. They show everything Skrizhal keeps, including where each role was, degrees and fields of study, venues, talks, language levels and DOIs, and CVs you already have can switch to them.</p>
+      </description>
+    </release>
     <release version="0.79.0" date="2026-12-19">
       <description>
         <p>0.79.0 "Whole Folio" — the preview draws every page of the document again after each update, so pages no longer fill in as you scroll to them. Rubrics can run over several lines, like scratch notes, and new templates come with rubrics switched on.</p>
