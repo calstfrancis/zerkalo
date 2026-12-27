@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.80.1" date="2026-12-27">
+      <description>
+        <p>0.80.1 "Taking Turns" — when two connections open a new library at the same moment, both now wait their turn instead of one being refused, so the Library's background worker no longer stops for the session.</p>
+      </description>
+    </release>
     <release version="0.80.0" date="2026-12-24">
       <description>
         <p>0.80.0 "Eight Hands" — eight new CV designs: Ledger, Timeline, Folio, Compact, Margin, Broadsheet, Chancel and Typescript. They show everything Skrizhal keeps, including where each role was, degrees and fields of study, venues, talks, language levels and DOIs, and CVs you already have can switch to them.</p>
