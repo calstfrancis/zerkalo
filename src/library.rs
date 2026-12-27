@@ -42,6 +42,32 @@ fn user_version(conn: &Connection) -> i64 {
         .unwrap_or(0)
 }
 
+/// How long opening the library, or any change to it, waits for another
+/// connection that holds the file for a moment.
+const OPEN_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Puts the library file in WAL mode, so the window and the Library's worker
+/// can read while the other writes. A file that is already in WAL mode (every
+/// start after the first) answers at once. A new file has to be held alone
+/// for the switch, and SQLite doesn't wait for that the way it waits for an
+/// ordinary change: when two connections open a new library at the same
+/// moment, one of them is told "database is locked" straight away. So try
+/// again for as long as an ordinary change would wait.
+fn use_wal(conn: &Connection) -> SqlResult<()> {
+    let start = std::time::Instant::now();
+    loop {
+        match conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0)) {
+            Ok(_) => return Ok(()),
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == rusqlite::ErrorCode::DatabaseBusy && start.elapsed() < OPEN_WAIT =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 fn labels_migrated(conn: &Connection) -> bool {
     conn.query_row(
         "SELECT value FROM meta WHERE key = 'labels_migrated'",
@@ -341,9 +367,10 @@ impl Library {
         let conn = Connection::open(&path)?;
         // Another connection (the Library's own worker, a second window) may be
         // writing for a moment; wait for it rather than failing the change.
-        conn.execute_batch(
-            "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;",
-        )?;
+        // This comes first, so the steps below wait too.
+        conn.busy_timeout(OPEN_WAIT)?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        use_wal(&conn)?;
         // Tags and categories are about to be folded into labels. Keep a copy
         // of the library as it was, once, so nothing is lost if that goes
         // wrong or the change is unwelcome.
@@ -4014,6 +4041,39 @@ mod tests {
     fn a_new_library_is_marked_with_the_current_version() {
         let lib = Library::open_in_memory();
         assert_eq!(user_version(&lib.conn), SCHEMA_VERSION);
+    }
+
+    /// The window and the Library's worker each open their own connection.
+    /// On a new library file the first of them used to be refused at the
+    /// switch to WAL mode whenever the other got there at the same moment
+    /// ("database is locked"), which is why `a_save_is_indexed_on_the_worker`
+    /// failed now and then.
+    #[test]
+    fn two_connections_opening_a_new_library_at_once_both_open() {
+        for round in 0..40 {
+            let data = TempDir::new().unwrap();
+            let barrier = std::sync::Barrier::new(2);
+            let opened: Vec<SqlResult<(i64, String)>> = std::thread::scope(|s| {
+                let open = || {
+                    s.spawn(|| {
+                        barrier.wait();
+                        let lib = Library::open_in(data.path())?;
+                        let mode: String = lib
+                            .conn
+                            .query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
+                        Ok((user_version(&lib.conn), mode))
+                    })
+                };
+                let (a, b) = (open(), open());
+                vec![a.join().unwrap(), b.join().unwrap()]
+            });
+            for result in opened {
+                let (version, mode) =
+                    result.unwrap_or_else(|e| panic!("round {round}: an open failed: {e}"));
+                assert_eq!(version, SCHEMA_VERSION, "round {round}");
+                assert_eq!(mode, "wal", "round {round}");
+            }
+        }
     }
 
     #[test]

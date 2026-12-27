@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Opening a new library from two places at once.** When two connections opened a brand-new library at the same moment, one of them could be refused with "database is locked" instead of waiting its turn, and if that was the Library's background worker it stopped for the rest of the session. Both now wait for each other. This was also why one of the Library's tests failed now and then.
+
 ## [0.80.0] "Eight Hands" — 2026-12-24 — Eight new CV designs
 
 ### Added
