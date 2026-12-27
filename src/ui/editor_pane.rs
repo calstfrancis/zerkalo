@@ -292,6 +292,8 @@ pub struct EditorPane {
     on_doc_font: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
     on_doc_font_size: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
     on_doc_spacing: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
+    on_doc_columns: Rc<RefCell<Option<Box<dyn Fn(u32)>>>>,
+    on_doc_figure_flow: Rc<RefCell<Option<Box<dyn Fn(String)>>>>,
     on_scratch_visibility: Rc<RefCell<Option<Box<dyn Fn(bool)>>>>,
     rubrics_label: Label,
     rubrics_btn: Button,
@@ -300,6 +302,7 @@ pub struct EditorPane {
     font_bar_label: Label,
     size_bar_label: Label,
     spacing_bar_label: Label,
+    columns_bar_label: Label,
     line_numbers_override: Rc<Cell<bool>>,
     line_numbers_btn: ToggleButton,
     cv_mode: Rc<Cell<bool>>,
@@ -549,6 +552,10 @@ impl EditorPane {
             spacing_popover,
             spacing_buttons,
             spacing_bar_label,
+            columns_popover,
+            column_buttons,
+            figure_flow_buttons,
+            columns_bar_label,
             format_bar_container,
         } = build_format_bar();
 
@@ -805,6 +812,8 @@ impl EditorPane {
             on_doc_font: Rc::new(RefCell::new(None)),
             on_doc_font_size: Rc::new(RefCell::new(None)),
             on_doc_spacing: Rc::new(RefCell::new(None)),
+            on_doc_columns: Rc::new(RefCell::new(None)),
+            on_doc_figure_flow: Rc::new(RefCell::new(None)),
             on_scratch_visibility: Rc::new(RefCell::new(None)),
             rubrics_label: rubrics_label.clone(),
             rubrics_btn: rubrics_btn.clone(),
@@ -813,6 +822,7 @@ impl EditorPane {
             font_bar_label,
             size_bar_label,
             spacing_bar_label,
+            columns_bar_label,
             line_numbers_override: Rc::new(Cell::new(false)),
             line_numbers_btn,
             cv_mode: Rc::new(Cell::new(false)),
@@ -961,6 +971,7 @@ impl EditorPane {
             &font_popover,
             &size_popover,
             &spacing_popover,
+            &columns_popover,
         ] {
             let ep_fc = ep.clone();
             pop.connect_closed(move |_| {
@@ -1011,6 +1022,35 @@ impl EditorPane {
                     view.grab_focus();
                 } else if let Some(f) = ep_sp.on_doc_spacing.borrow().as_ref() {
                     f(leading.clone());
+                }
+            });
+        }
+        // Columns: always the whole document, through the template block.
+        for (n, btn) in &column_buttons {
+            let n = *n;
+            let ep_c = ep.clone();
+            let cp = columns_popover.clone();
+            btn.connect_clicked(move |_| {
+                cp.popdown();
+                if let Some(f) = ep_c.on_doc_columns.borrow().as_ref() {
+                    f(n);
+                }
+            });
+        }
+        // Figure placement: the figure the cursor is in, else every figure.
+        for (flow, btn) in &figure_flow_buttons {
+            let flow = flow.clone();
+            let ep_f = ep.clone();
+            let cp = columns_popover.clone();
+            btn.connect_clicked(move |_| {
+                cp.popdown();
+                let Some((view, buf)) = ep_f.active_view_buffer() else {
+                    return;
+                };
+                if set_figure_flow_at_cursor(&buf, &flow) {
+                    view.grab_focus();
+                } else if let Some(f) = ep_f.on_doc_figure_flow.borrow().as_ref() {
+                    f(flow.clone());
                 }
             });
         }
@@ -1930,6 +1970,21 @@ impl EditorPane {
 
     pub fn set_doc_spacing_label(&self, spacing: &str) {
         self.spacing_bar_label.set_text(spacing);
+    }
+
+    /// Called with 1 or 2 when the format bar's columns menu is used.
+    pub fn set_on_doc_columns(&self, f: impl Fn(u32) + 'static) {
+        *self.on_doc_columns.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Called with "here", "float" or "wide" when a figure placement is picked
+    /// with the cursor outside any figure, for every figure in the document.
+    pub fn set_on_doc_figure_flow(&self, f: impl Fn(String) + 'static) {
+        *self.on_doc_figure_flow.borrow_mut() = Some(Box::new(f));
+    }
+
+    pub fn set_doc_columns_label(&self, label: &str) {
+        self.columns_bar_label.set_text(label);
     }
 
     /// Called with `true` when the format bar's eye button hides scratch notes

@@ -8,9 +8,16 @@ use super::*;
 // ── Template generator ────────────────────────────────────────────────────────
 
 pub fn generate_typst_template(s: &TemplateSettings) -> String {
-    if matches!(s.body_kind, BodyKind::Cv) {
-        return generate_cv_template(s);
-    }
+    // Every template gets an empty "Your template" section after its block;
+    // apply_body_splice_reporting carries a document's own one over instead.
+    add_empty_user_section(if matches!(s.body_kind, BodyKind::Cv) {
+        generate_cv_template(s)
+    } else {
+        generate_standard_template(s)
+    })
+}
+
+fn generate_standard_template(s: &TemplateSettings) -> String {
     let style_key = CITATION_STYLES
         .get(s.style_idx)
         .map(|(_, k)| *k)
@@ -191,12 +198,6 @@ pub fn generate_typst_template(s: &TemplateSettings) -> String {
         let _ = writeln!(out);
     }
 
-    // Style-specific extras
-    if style_key == "ieee" {
-        let _ = writeln!(out, "#set page(columns: 2)");
-        let _ = writeln!(out);
-    }
-
     // Language support
     for lang in &s.languages {
         if let Some(block) = language_block(lang) {
@@ -205,6 +206,13 @@ pub fn generate_typst_template(s: &TemplateSettings) -> String {
     }
     if !s.languages.is_empty() {
         let _ = writeln!(out);
+    }
+
+    // Columns, figure placement and captions. IEEE is a two-column style.
+    let layout = effective_layout(style_key, s);
+    let layout_code = layout_block(&layout);
+    if !layout_code.is_empty() {
+        let _ = writeln!(out, "{layout_code}");
     }
 
     if matches!(s.body_kind, BodyKind::Verbatim) {
@@ -231,6 +239,9 @@ pub fn generate_typst_template(s: &TemplateSettings) -> String {
         generate_header_only(s)
     };
     let _ = write!(out, "{title_block}");
+
+    // In two columns the abstract and keywords sit across the page, above the text.
+    let two_columns = layout.columns > 1;
 
     // Abstract
     if s.include_abstract {
@@ -266,6 +277,9 @@ pub fn generate_typst_template(s: &TemplateSettings) -> String {
                 let _ = writeln!(out);
             }
             _ => {
+                if two_columns {
+                    let _ = writeln!(out, "{FRONT_MATTER_FLOAT_OPEN}");
+                }
                 let _ = writeln!(out, "#align(center)[*Abstract*]");
                 if !s.abstract_text.is_empty() {
                     // Inset as a share of the text width, not a fixed inch. On A5 or
@@ -273,6 +287,9 @@ pub fn generate_typst_template(s: &TemplateSettings) -> String {
                     // a column a few characters wide.
                     let _ = writeln!(out, "#block(inset: (x: 8%), width: 100%)[");
                     let _ = writeln!(out, "  {}", typst_markup(&s.abstract_text));
+                    let _ = writeln!(out, "]");
+                }
+                if two_columns {
                     let _ = writeln!(out, "]");
                 }
                 let _ = writeln!(out);
@@ -285,7 +302,15 @@ pub fn generate_typst_template(s: &TemplateSettings) -> String {
         && !s.keywords.is_empty()
         && !(matches!(style_key, "apa" | "ieee") && s.include_abstract)
     {
-        let _ = writeln!(out, "_Keywords:_ {}", typst_markup(&s.keywords));
+        if two_columns {
+            let _ = writeln!(
+                out,
+                "{FRONT_MATTER_FLOAT_OPEN}_Keywords:_ {}]",
+                typst_markup(&s.keywords)
+            );
+        } else {
+            let _ = writeln!(out, "_Keywords:_ {}", typst_markup(&s.keywords));
+        }
         let _ = writeln!(out);
     }
 
@@ -1282,6 +1307,20 @@ pub(crate) fn generate_cv_chancel_body(mut out: String) -> String {
 /// later rendered it with blank/"Untitled" text instead of the real values.
 /// Gives the PDF its title and author, which readers show in place of the file
 /// name and which an accessible (PDF/UA) export requires.
+/// Opens a full-width float for front matter in a two-column document.
+pub(crate) const FRONT_MATTER_FLOAT_OPEN: &str =
+    "#place(top + center, scope: \"parent\", float: true, clearance: 1.2em)[";
+
+/// The layout a template is generated with: the settings' own, except that
+/// IEEE is always set in two columns.
+pub(crate) fn effective_layout(style_key: &str, s: &TemplateSettings) -> LayoutOptions {
+    let mut layout = s.layout.clone();
+    if style_key == "ieee" && layout.columns < 2 {
+        layout.columns = 2;
+    }
+    layout
+}
+
 pub(crate) const DOCUMENT_METADATA: &str =
     "#set document(title: doc-title, author: if doc-author == \"\" { () } else { doc-author })";
 
@@ -1354,6 +1393,10 @@ pub(crate) fn generate_title_page(style_key: &str, s: &TemplateSettings) -> Stri
     match style_key {
         // MLA: no separate title page — left-aligned header block then centred title
         "mla" => {
+            let two_columns = effective_layout(style_key, s).columns > 1;
+            if two_columns {
+                let _ = writeln!(out, "{FRONT_MATTER_FLOAT_OPEN}");
+            }
             // The un-indented heading block is scoped inside its own content
             // block. As a bare top-level `#set` it turned off first-line
             // indentation for the entire document — MLA's own requirement is a
@@ -1373,6 +1416,9 @@ pub(crate) fn generate_title_page(style_key: &str, s: &TemplateSettings) -> Stri
             let _ = writeln!(out, "  #align(center)[#doc-title]");
             let _ = writeln!(out, "  #if doc-subtitle != \"\" [#align(center)[#text(style: \"italic\")[#doc-subtitle]]]");
             let _ = writeln!(out, "]");
+            if two_columns {
+                let _ = writeln!(out, "]");
+            }
             let _ = writeln!(out);
         }
         // IEEE: no title page — the title block spans both columns above the text
@@ -1399,7 +1445,9 @@ pub(crate) fn generate_title_page(style_key: &str, s: &TemplateSettings) -> Stri
         // lines down, then author, affiliation, course, instructor and date.
         // ASA and Harvard share the layout; neither prescribes one of its own.
         "apa" | "asa" | "harvard" => {
-            let _ = writeln!(out, "#[");
+            // A float across the page, so the title page stays whole when the
+            // document is set in two columns; on one column it looks the same.
+            let _ = writeln!(out, "#place(top + center, scope: \"parent\", float: true)[");
             let _ = writeln!(out, "  #set align(center)");
             let _ = writeln!(out, "  #set par(first-line-indent: 0pt)");
             let _ = writeln!(out, "  #v(1.5in)");
@@ -1422,7 +1470,11 @@ pub(crate) fn generate_title_page(style_key: &str, s: &TemplateSettings) -> Stri
         // SBL Student Supplement §2.8: everything in capitals, centred, about two
         // inches between elements.
         "sbl" => {
-            let _ = writeln!(out, "#page(header: none, footer: none, numbering: none)[");
+            // columns: 1 keeps a title page whole in a two-column document.
+            let _ = writeln!(
+                out,
+                "#page(header: none, footer: none, numbering: none, columns: 1)["
+            );
             let _ = writeln!(out, "  #set align(center)");
             let _ = writeln!(out, "  #set par(first-line-indent: 0pt)");
             let _ = writeln!(out, "  #v(1in)");
@@ -1445,7 +1497,11 @@ pub(crate) fn generate_title_page(style_key: &str, s: &TemplateSettings) -> Stri
         }
         // GOST R 7.0-5: structured cover page
         "gost-r-705" => {
-            let _ = writeln!(out, "#page(header: none, footer: none, numbering: none)[");
+            // columns: 1 keeps a title page whole in a two-column document.
+            let _ = writeln!(
+                out,
+                "#page(header: none, footer: none, numbering: none, columns: 1)["
+            );
             let _ = writeln!(out, "  #set align(center)");
             let _ = writeln!(
                 out,
@@ -1471,7 +1527,11 @@ pub(crate) fn generate_title_page(style_key: &str, s: &TemplateSettings) -> Stri
         }
         // SBL, Chicago, Turabian, and everything else: full separate title page
         _ => {
-            let _ = writeln!(out, "#page(header: none, footer: none, numbering: none)[");
+            // columns: 1 keeps a title page whole in a two-column document.
+            let _ = writeln!(
+                out,
+                "#page(header: none, footer: none, numbering: none, columns: 1)["
+            );
             let _ = writeln!(out, "  #set align(center)");
             let _ = writeln!(out, "  #v(1fr)");
             let _ = writeln!(out, "  #text(size: 16pt, weight: \"bold\")[#doc-title]");
@@ -1586,6 +1646,7 @@ pub fn rebuild_title_page_for_style(content: &str, new_style_key: &str) -> Strin
         include_title_page: true,
         include_bibliography: true,
         include_rubrics: false,
+        layout: Default::default(),
     };
     let new_page = generate_title_page(new_style_key, &s);
     // Wrap with a fake TEMPLATE_END so replace_title_page can locate the zone start

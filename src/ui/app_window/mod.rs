@@ -467,6 +467,48 @@ impl AppWindow {
             });
         }
         {
+            let ep = editor_pane.clone();
+            let preview_for_columns = preview_pane.clone();
+            let toast_for_columns = toast_overlay.clone();
+            editor_pane.set_on_doc_columns(move |columns| {
+                let edited = super::template_dialog::set_template_columns(
+                    &ep.get_active_content().unwrap_or_default(),
+                    columns,
+                );
+                let applied = apply_doc_font_edit(
+                    &ep,
+                    &preview_for_columns,
+                    &toast_for_columns,
+                    edited,
+                    |sc| sc.layout.columns = columns,
+                );
+                if applied {
+                    if let Some(content) = ep.get_active_content() {
+                        ep.set_doc_columns_label(super::template_dialog::columns_label(&content));
+                    }
+                }
+            });
+        }
+        {
+            let ep = editor_pane.clone();
+            let preview_for_flow = preview_pane.clone();
+            let toast_for_flow = toast_overlay.clone();
+            editor_pane.set_on_doc_figure_flow(move |flow| {
+                let edited = super::template_dialog::set_template_figure_flow(
+                    &ep.get_active_content().unwrap_or_default(),
+                    &flow,
+                );
+                if apply_doc_font_edit(&ep, &preview_for_flow, &toast_for_flow, edited, |sc| {
+                    sc.layout.figures = flow.clone()
+                }) {
+                    toast_for_flow.say(adw::Toast::new(
+                        "Figure placement changed for the whole document. \
+                         Click inside one figure first to place just that one.",
+                    ));
+                }
+            });
+        }
+        {
             let preview_for_scratch = preview_pane.clone();
             editor_pane.set_on_scratch_visibility(move |hidden| {
                 preview_for_scratch.set_hide_scratch(hidden);
@@ -1348,6 +1390,8 @@ impl AppWindow {
             );
             editor_pane_cv_switch
                 .set_doc_spacing_label(&super::template_dialog::spacing_label(&content));
+            editor_pane_cv_switch
+                .set_doc_columns_label(super::template_dialog::columns_label(&content));
         });
 
         // ── Modified / autosave indicator ──────────────────────────────────────
@@ -1490,6 +1534,7 @@ impl AppWindow {
                 &super::template_dialog::parse_font_size(&content).unwrap_or_else(|| "size".into()),
             );
             ep_for_open.set_doc_spacing_label(&super::template_dialog::spacing_label(&content));
+            ep_for_open.set_doc_columns_label(super::template_dialog::columns_label(&content));
             let title = extract_doc_title(&content)
                 .or_else(|| {
                     path.file_name()
@@ -4441,6 +4486,8 @@ pub(super) fn open_template_for_active_document(
         // by generation for BodyKind::Letter, so it's fine that letterheads
         // also read as "has a title page" here.
         dlg.preselect_title_page(td::parse_has_title_page(&current_content));
+        // Columns may have been switched from the format bar since the last Apply.
+        dlg.preselect_layout_from_document(&current_content);
     }
     // The document's own text says whether it can take rubrics, sidecar or not.
     // One that has no template yet gets them, as a new template does.

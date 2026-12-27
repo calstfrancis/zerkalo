@@ -16,12 +16,14 @@ use libadwaita as adw;
 
 mod generate;
 mod headings;
+mod layout;
 mod parsing;
 mod sidecar;
 #[cfg(test)]
 mod style_tests;
 mod util;
 pub(crate) use generate::*;
+pub(crate) use layout::*;
 pub(crate) use parsing::*;
 pub(crate) use sidecar::*;
 pub(crate) use util::*;
@@ -594,6 +596,7 @@ pub(crate) struct TemplateSettings {
     include_title_page: bool,
     include_bibliography: bool,
     include_rubrics: bool,
+    layout: Default::default(),
 }
 
 /// Canonical settings persisted as `<stem>.zerkalo.toml` alongside each `.typ` file.
@@ -660,6 +663,10 @@ pub struct SidecarSettings {
     /// then gets rubrics, as a new template does.
     #[serde(default)]
     pub rubrics_chosen: bool,
+    /// Columns, figure placement and captions. Older sidecars have none, and
+    /// get the defaults: one column, figures where written, plain captions.
+    #[serde(default)]
+    pub layout: LayoutOptions,
 }
 
 /// A hand-written `Default` impl, not `#[derive(Default)]`: `title_page_enabled`
@@ -710,6 +717,7 @@ impl Default for SidecarSettings {
             poetry: PoetryOptions::default(),
             rubrics: false,
             rubrics_chosen: false,
+            layout: LayoutOptions::default(),
         }
     }
 }
@@ -875,6 +883,7 @@ struct LayoutTab {
     font_size_row: adw::ComboRow,
     custom_font_size_row: adw::SpinRow,
     spacing_row: adw::ComboRow,
+    layout_rows: LayoutRows,
     available_fonts: Vec<String>,
     default_fonts_cfg: crate::config::Config,
     default_font_idx: u32,
@@ -1009,9 +1018,13 @@ fn build_layout_tab(notebook: &Notebook) -> LayoutTab {
     spacing_row.set_selected(1);
     typo_group.add(&spacing_row);
 
+    let (columns_group, captions_group, layout_rows) = build_layout_rows();
+
     let tab2_box = pref_tab_box();
     tab2_box.append(&page_group);
     tab2_box.append(&typo_group);
+    tab2_box.append(&columns_group);
+    tab2_box.append(&captions_group);
     notebook.append_page(&tab_scroll(tab2_box), Some(&tab_label("Layout")));
 
     LayoutTab {
@@ -1027,10 +1040,125 @@ fn build_layout_tab(notebook: &Notebook) -> LayoutTab {
         font_size_row,
         custom_font_size_row,
         spacing_row,
+        layout_rows,
         available_fonts,
         default_fonts_cfg,
         default_font_idx,
     }
+}
+
+/// The Layout tab's columns and captions rows.
+#[derive(Clone)]
+struct LayoutRows {
+    columns: adw::ComboRow,
+    gutter: adw::ComboRow,
+    figures: adw::ComboRow,
+    caption_size: adw::ComboRow,
+    caption_label: adw::ComboRow,
+    caption_text: adw::ComboRow,
+}
+
+impl LayoutRows {
+    fn collect(&self) -> LayoutOptions {
+        LayoutOptions {
+            columns: option_value(COLUMN_OPTIONS, self.columns.selected(), 1),
+            gutter: option_value(GUTTER_OPTIONS, self.gutter.selected(), "").to_string(),
+            figures: option_value(FIGURE_FLOW_OPTIONS, self.figures.selected(), "here").to_string(),
+            caption_size: option_value(CAPTION_SIZE_OPTIONS, self.caption_size.selected(), "")
+                .to_string(),
+            caption_label: option_value(
+                CAPTION_LABEL_OPTIONS,
+                self.caption_label.selected(),
+                "plain",
+            )
+            .to_string(),
+            caption_text: option_value(CAPTION_TEXT_OPTIONS, self.caption_text.selected(), "plain")
+                .to_string(),
+        }
+    }
+
+    fn set(&self, l: &LayoutOptions) {
+        self.columns
+            .set_selected(option_index(COLUMN_OPTIONS, l.columns));
+        self.gutter
+            .set_selected(option_index(GUTTER_OPTIONS, l.gutter.as_str()));
+        self.figures
+            .set_selected(option_index(FIGURE_FLOW_OPTIONS, l.figures.as_str()));
+        self.caption_size
+            .set_selected(option_index(CAPTION_SIZE_OPTIONS, l.caption_size.as_str()));
+        self.caption_label.set_selected(option_index(
+            CAPTION_LABEL_OPTIONS,
+            l.caption_label.as_str(),
+        ));
+        self.caption_text
+            .set_selected(option_index(CAPTION_TEXT_OPTIONS, l.caption_text.as_str()));
+    }
+}
+
+fn layout_combo<T>(title: &str, subtitle: Option<&str>, options: &[(&str, T)]) -> adw::ComboRow {
+    let row = adw::ComboRow::new();
+    row.set_title(title);
+    if let Some(sub) = subtitle {
+        row.set_subtitle(sub);
+    }
+    let labels: Vec<&str> = options.iter().map(|(n, _)| *n).collect();
+    row.set_model(Some(&gtk4::StringList::new(&labels)));
+    row
+}
+
+fn build_layout_rows() -> (adw::PreferencesGroup, adw::PreferencesGroup, LayoutRows) {
+    let columns_group = adw::PreferencesGroup::new();
+    columns_group.set_title("Columns and figures");
+    columns_group.set_description(Some(
+        "The columns button on the format bar changes these too. Click inside one figure there to place just that figure.",
+    ));
+    let columns = layout_combo(
+        "Columns",
+        Some("IEEE is always two columns"),
+        COLUMN_OPTIONS,
+    );
+    let gutter = layout_combo("Gap between columns", None, GUTTER_OPTIONS);
+    gutter.set_selected(option_index(GUTTER_OPTIONS, ""));
+    gutter.set_sensitive(false);
+    {
+        let g = gutter.clone();
+        columns.connect_selected_notify(move |r| g.set_sensitive(r.selected() > 0));
+    }
+    let figures = layout_combo(
+        "Figures and tables",
+        Some("Floating ones move to the top or bottom so the text runs on unbroken"),
+        FIGURE_FLOW_OPTIONS,
+    );
+    columns_group.add(&columns);
+    columns_group.add(&gutter);
+    columns_group.add(&figures);
+
+    let captions_group = adw::PreferencesGroup::new();
+    captions_group.set_title("Captions");
+    captions_group.set_description(Some("For images, tables and every other figure"));
+    let caption_size = layout_combo("Text size", None, CAPTION_SIZE_OPTIONS);
+    let caption_label = layout_combo(
+        "Label",
+        Some("The \u{201c}Figure 1:\u{201d} part"),
+        CAPTION_LABEL_OPTIONS,
+    );
+    let caption_text = layout_combo("Caption words", None, CAPTION_TEXT_OPTIONS);
+    captions_group.add(&caption_size);
+    captions_group.add(&caption_label);
+    captions_group.add(&caption_text);
+
+    (
+        columns_group,
+        captions_group,
+        LayoutRows {
+            columns,
+            gutter,
+            figures,
+            caption_size,
+            caption_label,
+            caption_text,
+        },
+    )
 }
 
 struct SectionsTab {
@@ -1455,6 +1583,7 @@ struct FormWidgets {
     title_page: adw::SwitchRow,
     bibliography: adw::SwitchRow,
     rubrics: adw::SwitchRow,
+    layout: LayoutRows,
     style_defaults_on: Rc<Cell<bool>>,
 }
 
@@ -1481,6 +1610,14 @@ impl FormWidgets {
             }
             _ => self.set_heading_numbering(false),
         }
+    }
+
+    fn collect_layout(&self) -> LayoutOptions {
+        self.layout.collect()
+    }
+
+    fn set_layout(&self, layout: &LayoutOptions) {
+        self.layout.set(layout);
     }
 
     fn collect(&self) -> TemplateSettings {
@@ -1533,6 +1670,7 @@ impl FormWidgets {
             include_title_page: self.title_page.is_active(),
             include_bibliography: self.bibliography.is_active(),
             include_rubrics: self.rubrics.is_active(),
+            layout: self.collect_layout(),
             include_toc: self.toc.is_active(),
             toc_depth,
             include_abstract: self.abstract_sw.is_active(),
@@ -1910,6 +2048,7 @@ impl FormWidgets {
         self.set_title_page(s.title_page_enabled);
         self.set_bibliography(s.bibliography_enabled);
         self.set_rubrics(s.rubrics || !s.rubrics_chosen);
+        self.set_layout(&s.layout);
         self.set_toc(s.toc, s.toc_depth);
         self.set_abstract(s.abstract_enabled, &s.abstract_text);
         self.set_keywords(s.keywords_enabled, &s.keywords_text);
@@ -2970,6 +3109,7 @@ impl TemplateDialog {
             font_size_row,
             custom_font_size_row,
             spacing_row,
+            layout_rows,
             available_fonts,
             default_fonts_cfg,
             default_font_idx,
@@ -3041,6 +3181,7 @@ impl TemplateDialog {
             title_page: title_page_row.clone(),
             bibliography: bibliography_row.clone(),
             rubrics: rubrics_row.clone(),
+            layout: layout_rows.clone(),
             style_defaults_on: Rc::new(Cell::new(true)),
             toc: toc_row.clone(),
             toc_depth: toc_depth_row.clone(),
@@ -3353,6 +3494,13 @@ impl TemplateDialog {
         self.form.set_title_page(active);
     }
 
+    /// Columns, figures and captions as the document's own template block sets
+    /// them, over whatever a sidecar said.
+    pub fn preselect_layout_from_document(&self, content: &str) {
+        let current = self.form.collect_layout();
+        self.form.set_layout(&parse_layout(content, &current));
+    }
+
     pub fn preselect_rubrics(&self, active: bool) {
         self.form.set_rubrics(active);
     }
@@ -3594,6 +3742,7 @@ fn preview_settings_for_preset(p: &TemplatePreset) -> TemplateSettings {
         include_title_page: true,
         include_bibliography: true,
         include_rubrics: false,
+        layout: Default::default(),
     }
 }
 
@@ -4680,6 +4829,7 @@ mod tests {
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let src = generate_typst_template(&settings);
         assert!(src.contains("#let CV_STYLE = \"sidebar\""));
@@ -4834,6 +4984,7 @@ _profiles:
                 include_title_page: true,
                 include_bibliography: true,
                 include_rubrics: false,
+                layout: Default::default(),
             }
         }
 
@@ -5077,6 +5228,7 @@ _profiles:
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let sidebar_src = generate_typst_template(&sidebar_settings);
         assert!(sidebar_src.contains("columns: (1fr, 2fr)"));
@@ -5182,6 +5334,7 @@ _profiles:
                 include_title_page: true,
                 include_bibliography: true,
                 include_rubrics: false,
+                layout: Default::default(),
             }
         }
 
@@ -5284,6 +5437,7 @@ _profiles:
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
 
         // generate_typst_template only ever produces the current (post-rewrite)
@@ -5397,6 +5551,7 @@ _profiles:
                 include_title_page: true,
                 include_bibliography: true,
                 include_rubrics: false,
+                layout: Default::default(),
             }
         }
 
@@ -5504,6 +5659,7 @@ _profiles:
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let src = generate_typst_template(&settings);
         assert!(src.contains("width: 150mm"));
@@ -5675,6 +5831,7 @@ _profiles:
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let doc = generate_typst_template(&settings);
         assert!(doc.contains("@zerkalo-style: chicago-notes"));
@@ -5736,6 +5893,7 @@ _profiles:
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let doc = generate_typst_template(&settings);
         let to_ieee = replace_heading_styles_in_template(&doc, "ieee");
@@ -5906,6 +6064,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let old_doc = generate_typst_template(&settings);
         let new_settings = TemplateSettings {
@@ -5981,6 +6140,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
 
         let sc = build_sidecar(&settings);
@@ -6063,6 +6223,7 @@ Body text.\n";
                 include_title_page: true,
                 include_bibliography: true,
                 include_rubrics: false,
+                layout: Default::default(),
             }
         }
 
@@ -6220,6 +6381,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let original = generate_typst_template(&settings);
 
@@ -6315,6 +6477,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let existing = generate_typst_template(&settings);
         assert!(
@@ -6379,6 +6542,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let with_cover = generate_typst_template(&settings);
         assert!(
@@ -6453,6 +6617,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let with_bib = generate_typst_template(&settings);
         assert!(
@@ -6463,6 +6628,7 @@ Body text.\n";
         let without = TemplateSettings {
             include_bibliography: false,
             include_rubrics: false,
+            layout: Default::default(),
             ..settings
         };
         let no_bib = generate_typst_template(&without);
@@ -6522,6 +6688,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let fresh = generate_typst_template(&fresh_settings);
         let (result, outcome) = apply_body_splice_reporting(existing, &fresh);
@@ -6584,6 +6751,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let src = generate_typst_template(&settings);
 
@@ -6662,6 +6830,7 @@ Body text.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
         let sc = build_sidecar(&settings);
         assert_eq!(sc.body_kind, "letter");
@@ -6759,6 +6928,7 @@ Some real writing the user already did.\n";
             include_title_page: true,
             include_bibliography: true,
             include_rubrics: false,
+            layout: Default::default(),
         };
 
         if has_page_margins(existing) {

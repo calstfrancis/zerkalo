@@ -35,6 +35,10 @@ pub(super) struct FormatBar {
     pub(super) spacing_popover: Popover,
     pub(super) spacing_buttons: Vec<(String, Button)>,
     pub(super) spacing_bar_label: Label,
+    pub(super) columns_popover: Popover,
+    pub(super) column_buttons: Vec<(u32, Button)>,
+    pub(super) figure_flow_buttons: Vec<(String, Button)>,
+    pub(super) columns_bar_label: Label,
     pub(super) format_bar_container: GtkBox,
 }
 
@@ -532,6 +536,80 @@ pub(super) fn build_format_bar() -> FormatBar {
     }
     format_bar.append(&spacing_bar_btn);
 
+    // ── Columns and figure placement (right-aligned) ──────────────────────
+    let columns_popover = Popover::new();
+    let columns_popover_box = GtkBox::new(Orientation::Vertical, 2);
+    columns_popover_box.set_margin_top(4);
+    columns_popover_box.set_margin_bottom(4);
+    columns_popover_box.set_margin_start(4);
+    columns_popover_box.set_margin_end(4);
+    let popover_hint = |text: &str| {
+        let hint = Label::new(Some(text));
+        hint.add_css_class("dim-label");
+        hint.add_css_class("caption");
+        hint.set_halign(gtk4::Align::Start);
+        hint.set_margin_start(6);
+        hint.set_margin_bottom(2);
+        hint
+    };
+    let popover_row = |text: &str| {
+        let row = Button::with_label(text);
+        row.add_css_class("flat");
+        row.set_halign(gtk4::Align::Fill);
+        if let Some(l) = row.child().and_downcast::<Label>() {
+            l.set_halign(gtk4::Align::Start);
+        }
+        row
+    };
+    columns_popover_box.append(&popover_hint("Whole document"));
+    let mut column_buttons: Vec<(u32, Button)> = Vec::new();
+    for (name, n) in crate::ui::template_dialog::COLUMN_OPTIONS {
+        let row = popover_row(name);
+        columns_popover_box.append(&row);
+        column_buttons.push((*n, row));
+    }
+    let columns_sep = Separator::new(Orientation::Horizontal);
+    columns_sep.set_margin_top(4);
+    columns_sep.set_margin_bottom(4);
+    columns_popover_box.append(&columns_sep);
+    columns_popover_box.append(&popover_hint(
+        "Figures and tables — the one the cursor is in,\nor else every one in the document",
+    ));
+    let mut figure_flow_buttons: Vec<(String, Button)> = Vec::new();
+    for (name, flow) in crate::ui::template_dialog::FIGURE_FLOW_OPTIONS {
+        let row = popover_row(name);
+        columns_popover_box.append(&row);
+        figure_flow_buttons.push((flow.to_string(), row));
+    }
+    columns_popover.set_child(Some(&columns_popover_box));
+    columns_popover.set_autohide(true);
+
+    let columns_bar_label = Label::new(Some("columns"));
+    columns_bar_label.add_css_class("dim-label");
+    columns_bar_label.add_css_class("caption");
+    let columns_bar_btn = Button::new();
+    columns_bar_btn.set_child(Some(&columns_bar_label));
+    columns_bar_btn.add_css_class("flat");
+    columns_bar_btn.set_tooltip_text(Some(
+        "Columns, and where figures and tables sit in the text",
+    ));
+    columns_bar_btn.update_property(&[gtk4::accessible::Property::Label("Columns and figures")]);
+    columns_bar_btn.set_margin_start(2);
+    {
+        let cp = columns_popover.clone();
+        let cb = columns_bar_btn.clone();
+        columns_bar_btn.connect_clicked(move |_| {
+            cp.set_parent(&cb);
+            if cp.is_visible() {
+                cp.popdown();
+            } else {
+                cp.popup();
+                cp.grab_focus();
+            }
+        });
+    }
+    format_bar.append(&columns_bar_btn);
+
     // ── Overflow menu ─────────────────────────────────────────────────────
     // The bar above can't shrink below the combined minimum width of every
     // button it holds, which used to force the editor pane to overflow
@@ -603,6 +681,11 @@ pub(super) fn build_format_bar() -> FormatBar {
     // headings/pagebreak/line-numbers/table/figure/CV style — also
     // collapses right-to-left).
     let overflow_groups: Rc<Vec<OverflowGroup>> = Rc::new(vec![
+        OverflowGroup {
+            lead_separator: None,
+            controls: vec![columns_bar_btn.clone().upcast()],
+            zone_b: true,
+        },
         OverflowGroup {
             lead_separator: None,
             controls: vec![spacing_bar_btn.clone().upcast()],
@@ -682,6 +765,7 @@ pub(super) fn build_format_bar() -> FormatBar {
         font_bar_btn.clone().upcast(),
         size_bar_btn.clone().upcast(),
         spacing_bar_btn.clone().upcast(),
+        columns_bar_btn.clone().upcast(),
     ]));
     let zone_a_base: gtk4::Widget = italic_btn.clone().upcast();
     let zone_b_base: gtk4::Widget = fb_spacer.clone().upcast();
@@ -767,10 +851,10 @@ pub(super) fn build_format_bar() -> FormatBar {
     // given width the narrowest still-matching one — i.e. the deepest
     // applicable collapse stage — always wins.
     // Each stage still clears the controls left in the bar after it: the
-    // spacing button (~60px) goes first, and the eye button (~35px) sits in
+    // columns button (~80px) goes first, then the spacing button (~60px), and the eye button (~35px) sits in
     // the page-break group, so every earlier threshold moved up by that much.
     const OVERFLOW_THRESHOLDS: &[f64] = &[
-        860.0, 800.0, 740.0, 690.0, 640.0, 590.0, 520.0, 460.0, 360.0,
+        940.0, 860.0, 800.0, 740.0, 690.0, 640.0, 590.0, 520.0, 460.0, 360.0,
     ];
     for (i, px) in OVERFLOW_THRESHOLDS.iter().enumerate() {
         let condition = adw::BreakpointCondition::new_length(
@@ -826,6 +910,10 @@ pub(super) fn build_format_bar() -> FormatBar {
         spacing_popover,
         spacing_buttons,
         spacing_bar_label,
+        columns_popover,
+        column_buttons,
+        figure_flow_buttons,
+        columns_bar_label,
         format_bar_container,
     }
 }
@@ -944,4 +1032,36 @@ pub(super) fn set_passage_spacing(buf: &Buffer, leading: &str) {
         &buf.iter_at_offset(start + replacement.chars().count() as i32),
     );
     buf.end_user_action();
+}
+
+/// Places the figure the cursor is in as `flow` says ("here", "float" or
+/// "wide"), in one undo step. `false` when the cursor isn't in a `#figure(…)`.
+pub(super) fn set_figure_flow_at_cursor(buf: &Buffer, flow: &str) -> bool {
+    let text = buf
+        .text(&buf.start_iter(), &buf.end_iter(), true)
+        .to_string();
+    let cursor_chars = buf.iter_at_mark(&buf.get_insert()).offset() as usize;
+    let cursor = text
+        .char_indices()
+        .nth(cursor_chars)
+        .map_or(text.len(), |(b, _)| b);
+    let Some((start, end)) = crate::ui::template_dialog::figure_call_at(&text, cursor) else {
+        return false;
+    };
+    let call = &text[start..end];
+    let replacement = crate::ui::template_dialog::set_figure_call_flow(call, flow);
+    if replacement == call {
+        return true;
+    }
+    let start_chars = text[..start].chars().count() as i32;
+    let end_chars = start_chars + call.chars().count() as i32;
+    buf.begin_user_action();
+    let mut s = buf.iter_at_offset(start_chars);
+    let mut e = buf.iter_at_offset(end_chars);
+    buf.delete(&mut s, &mut e);
+    let mut ins = buf.iter_at_offset(start_chars);
+    buf.insert(&mut ins, &replacement);
+    buf.place_cursor(&buf.iter_at_offset(start_chars + 1));
+    buf.end_user_action();
+    true
 }

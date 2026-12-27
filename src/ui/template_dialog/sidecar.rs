@@ -107,6 +107,7 @@ pub fn build_sidecar(t: &TemplateSettings) -> SidecarSettings {
         bibliography_enabled: t.include_bibliography,
         rubrics: t.include_rubrics,
         rubrics_chosen: true,
+        layout: t.layout.clone(),
         body_kind: match t.body_kind {
             BodyKind::Book => "book".into(),
             BodyKind::Cv => "cv".into(),
@@ -186,6 +187,7 @@ pub fn sidecar_to_settings(sc: &SidecarSettings) -> TemplateSettings {
         include_title_page: sc.title_page_enabled,
         include_bibliography: sc.bibliography_enabled,
         include_rubrics: sc.rubrics,
+        layout: sc.layout.clone(),
     }
 }
 
@@ -390,6 +392,8 @@ pub fn apply_body_splice_reporting(existing: &str, fresh: &str) -> (String, Spli
             } else {
                 fresh[..fresh_p].to_string()
             };
+            // The user's own "Your template" lines go across unchanged.
+            let fresh_preamble = carry_user_section(&existing[..old_p], fresh_preamble);
             // Rubrics switched off (or never on) in a document whose body still
             // uses them: keep the definition, or the body stops compiling.
             let fresh_preamble = if uses_rubric(old_body)
@@ -454,7 +458,11 @@ pub fn apply_body_splice_reporting(existing: &str, fresh: &str) -> (String, Spli
         // this arm means generation went wrong; keeping the body is always the
         // safer answer.
         (Some(old_p), None) => (
-            format!("{fresh}{}", &existing[old_p..]),
+            format!(
+                "{}{}",
+                carry_user_section(&existing[..old_p], fresh.to_string()),
+                &existing[old_p..]
+            ),
             SpliceOutcome::Preserved,
         ),
         // Existing has never been templated (no marker at all) but there's

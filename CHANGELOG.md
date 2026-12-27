@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Two columns from the format bar.** The new columns button beside line spacing sets the whole document in one or two columns, and says which it is. The same menu places figures and tables: where you put them, at the top or bottom of the column, or across both columns. With the cursor inside a figure it places just that figure, so a wide table can span the page while the rest stay in their column. Change document style… has the same choices under Layout, along with the gap between columns. Title pages stay whole, and in two columns the abstract and keywords run across the page above the text.
+- **Your own template lines are kept.** Every template now has a "Your template" section just after Zerkalo's own setup. Put your own `#set`, `#show` and `#let` lines there and they stay exactly as you wrote them when you change the document style, switch columns or update the template. They come after the template's rules, so they win. Documents you already have get the empty section the next time you press Apply. Anything you added elsewhere above the document body is still rebuilt, as before, so move it into the new section.
+- **Caption styles.** Under Layout in Change document style…, Captions sets the text size of every figure, table and image caption, how the "Figure 1:" label looks (plain, bold, italic, bold italic or small capitals) and how the caption's own words look (plain, italic or bold).
+
 ## [0.80.2] "Clean Line" — 2026-12-27 — A safer link to the keyring
 
 ### Security

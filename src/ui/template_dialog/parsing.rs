@@ -597,6 +597,7 @@ pub fn default_import_preamble() -> String {
         include_title_page: true,
         include_bibliography: true,
         include_rubrics: false,
+        layout: Default::default(),
     };
     let full = generate_typst_template(&settings);
     if let Some(end_pos) = full.find(TEMPLATE_END) {
