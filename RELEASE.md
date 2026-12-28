@@ -1,9 +1,9 @@
-<!-- zerkalo-release: 0.80.1 -->
+<!-- zerkalo-release: 0.80.2 -->
 ### What's new
 
-A small fix for a library that opens from two places at once.
+A security update for the GitHub sign-in.
 
-**Both openings wait their turn.** When two connections opened a brand-new library at the same moment, one of them could be refused with "database is locked". If that was the Library's background worker, saves stopped reaching the Library for the rest of the session. Now each waits for the other.
+**A safer link to the keyring.** The GitHub sign-in that every Fond app shares now talks to your system keyring through an updated library, so one malformed message on the session bus can no longer cut Zerkalo off from your saved sign-in. Your sign-in carries over as it is.
 
 ---
 
