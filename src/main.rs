@@ -29,6 +29,7 @@ mod doc_import;
 mod docx_export;
 mod error;
 mod file_watcher;
+mod fond_home;
 mod fonts;
 mod friendly;
 mod git_sync;
@@ -260,6 +261,9 @@ fn main() -> ExitCode {
 fn new_window(app: &adw::Application) -> AppWindow {
     crate::auto_save::prune();
     crate::ui::app_window::prune_import_staging();
+    // A work folder that moved into the Fond folder (or back) takes Zerkalo's settings,
+    // open documents and Library with it, before anything opens a file.
+    crate::fond_home::apply_pending_move();
     let config = crate::config::shared().borrow().clone();
     let window = AppWindow::new(app, config);
     window.setup_keybindings();

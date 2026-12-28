@@ -971,6 +971,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fond-backup"
+version = "0.1.0"
+source = "git+https://github.com/calstfrancis/fond-core?rev=e96a43cb041f7d00e090ff815e7794df638f838a#e96a43cb041f7d00e090ff815e7794df638f838a"
+dependencies = [
+ "blake3",
+ "git2 0.21.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "fond-bib"
 version = "0.1.0"
 source = "git+https://github.com/calstfrancis/kartoteka?tag=v0.25.0#6f3d04e6e4d6596c942701feddec74c94b367b8f"
@@ -990,7 +1002,7 @@ dependencies = [
 [[package]]
 name = "fond-github"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=774b6d731569ff6c3a3c5f4feb7c2113dcd49a4b#774b6d731569ff6c3a3c5f4feb7c2113dcd49a4b"
+source = "git+https://github.com/calstfrancis/fond-core?rev=e96a43cb041f7d00e090ff815e7794df638f838a#e96a43cb041f7d00e090ff815e7794df638f838a"
 dependencies = [
  "keyring-core",
  "reqwest",
@@ -1005,7 +1017,7 @@ dependencies = [
 [[package]]
 name = "fond-print"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=774b6d731569ff6c3a3c5f4feb7c2113dcd49a4b#774b6d731569ff6c3a3c5f4feb7c2113dcd49a4b"
+source = "git+https://github.com/calstfrancis/fond-core?rev=e96a43cb041f7d00e090ff815e7794df638f838a#e96a43cb041f7d00e090ff815e7794df638f838a"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -1018,7 +1030,7 @@ dependencies = [
 [[package]]
 name = "fond-status"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=774b6d731569ff6c3a3c5f4feb7c2113dcd49a4b#774b6d731569ff6c3a3c5f4feb7c2113dcd49a4b"
+source = "git+https://github.com/calstfrancis/fond-core?rev=e96a43cb041f7d00e090ff815e7794df638f838a#e96a43cb041f7d00e090ff815e7794df638f838a"
 dependencies = [
  "serde",
  "serde_json",
@@ -1333,6 +1345,9 @@ dependencies = [
  "libc",
  "libgit2-sys",
  "log",
+ "openssl-probe 0.1.6",
+ "openssl-sys",
+ "url",
 ]
 
 [[package]]
@@ -5901,6 +5916,7 @@ dependencies = [
  "biblatex 0.12.0",
  "chrono",
  "fluent-templates",
+ "fond-backup",
  "fond-bib",
  "fond-github",
  "fond-print",

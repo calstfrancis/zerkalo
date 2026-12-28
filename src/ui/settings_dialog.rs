@@ -1058,6 +1058,7 @@ impl SettingsDialog {
             let show_technical_details_cur = current.show_technical_details;
             let last_export_format_cur = current.last_export_format;
             let last_export_dir_cur = current.last_export_dir.clone();
+            let fond_pending_move_cur = current.fond_pending_move.clone();
             let export_open_after_cur = current.export_open_after;
             let export_open_in_pereplyot_cur = current.export_open_in_pereplyot;
             let export_cited_refs_cur = current.export_cited_refs;
@@ -1205,6 +1206,7 @@ impl SettingsDialog {
                     batch_import_concurrency: batch_concurrency_row.value() as u32,
                     last_export_format: last_export_format_cur,
                     last_export_dir: last_export_dir_cur.clone(),
+                    fond_pending_move: fond_pending_move_cur.clone(),
                     export_open_after: export_open_after_cur,
                     export_open_in_pereplyot: export_open_in_pereplyot_cur,
                     export_cited_refs: export_cited_refs_cur,

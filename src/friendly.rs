@@ -170,6 +170,7 @@ mod tests {
             "GitHub's",
             "Kartoteka",
             "Skrizhal",
+            "Fond",
             "Pereplyot",
             "Typst",
             "CV",

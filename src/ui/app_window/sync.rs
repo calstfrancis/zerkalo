@@ -902,6 +902,13 @@ pub(super) fn show_backup_remote_dialog(
 
     let page = adw::PreferencesPage::new();
 
+    // ── The shared Fond folder, once a Fond name exists ──────────────────────
+    let fond = super::fond_folder::group(window, &dialog, repo_path);
+    let in_fond = fond.as_ref().is_some_and(|(_, in_fond)| *in_fond);
+    if let Some((group, _)) = &fond {
+        page.add(group);
+    }
+
     // ── Primary remote (origin / GitHub) ─────────────────────────────────────
     let origin_group = adw::PreferencesGroup::new();
     origin_group.set_title("Main backup");
@@ -1209,6 +1216,18 @@ pub(super) fn show_backup_remote_dialog(
         hint_group.add(&row);
     }
     page.add(&hint_group);
+    // The Fond folder keeps one backup for every Fond app; its remotes aren't set here.
+    if in_fond {
+        for g in [
+            &origin_group,
+            &current_group,
+            &add_group,
+            &disroot_group,
+            &hint_group,
+        ] {
+            g.set_visible(false);
+        }
+    }
 
     let toolbar = adw::ToolbarView::new();
     toolbar.set_top_bar_style(adw::ToolbarStyle::RaisedBorder);

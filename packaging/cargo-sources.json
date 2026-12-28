@@ -1,5 +1,29 @@
 [
     {
+        "type": "git",
+        "url": "https://github.com/calstfrancis/fond-core",
+        "commit": "3364c34cb1f0bec978596270a753abb0e91ea398",
+        "dest": "flatpak-cargo/git/fond-core-3364c34"
+    },
+    {
+        "type": "git",
+        "url": "https://github.com/calstfrancis/fond-core",
+        "commit": "e96a43cb041f7d00e090ff815e7794df638f838a",
+        "dest": "flatpak-cargo/git/fond-core-e96a43c"
+    },
+    {
+        "type": "git",
+        "url": "https://github.com/calstfrancis/kartoteka",
+        "commit": "6f3d04e6e4d6596c942701feddec74c94b367b8f",
+        "dest": "flatpak-cargo/git/kartoteka-6f3d04e"
+    },
+    {
+        "type": "git",
+        "url": "https://github.com/calstfrancis/skrizhal",
+        "commit": "ac38d887ee80ba054e0f69a2931ea9afec7ebe7c",
+        "dest": "flatpak-cargo/git/skrizhal-ac38d88"
+    },
+    {
         "type": "archive",
         "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/adler2/adler2-2.0.1.crate",
@@ -1401,6 +1425,132 @@
         "type": "inline",
         "contents": "{\"package\": \"77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb\", \"files\": {}}",
         "dest": "cargo/vendor/foldhash-0.2.0",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-3364c34/crates/fond-annot\" \"cargo/vendor/fond-annot\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"fond-annot\"\nversion = \"0.1.0\"\ndescription = \"Annotation sidecar format and reading-position types \u2014 shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.80\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[dependencies]\nserde_json = \"1\"\nblake3 = \"1\"\nthiserror = \"2\"\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n",
+        "dest": "cargo/vendor/fond-annot",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/fond-annot",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-e96a43c/crates/fond-backup\" \"cargo/vendor/fond-backup\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"fond-backup\"\nversion = \"0.1.0\"\ndescription = \"One Fond folder, one backup repository: the profile, the lock, and backups that never overwrite a document \u2014 shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.89\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[features]\ndefault = [\"git\"]\ngit = [\"dep:git2\"]\n\n[dependencies]\nserde_json = \"1\"\nthiserror = \"2\"\nblake3 = \"1\"\n\n[dependencies.git2]\noptional = true\nversion = \"0.21\"\ndefault-features = false\nfeatures = [\"vendored-libgit2\", \"https\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dev-dependencies]\ntempfile = \"3\"\n\n[[test]]\nname = \"backup\"\nrequired-features = [\"git\"]\n",
+        "dest": "cargo/vendor/fond-backup",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/fond-backup",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/kartoteka-6f3d04e/crates/fond-bib\" \"cargo/vendor/fond-bib\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"fond-bib\"\nversion = \"0.1.0\"\ndescription = \"Hayagriva bibliography model, on-disk vault layout, citation keys \u2014 shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.80\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/kartoteka\"\n\n[dependencies]\nhayagriva = \"0.10\"\nbiblatex = \"0.11\"\nserde_yaml_ng = \"0.10\"\nserde_json = \"1\"\nblake3 = \"1\"\nwalkdir = \"2\"\nthiserror = \"2\"\n\n[dependencies.fond-annot]\ngit = \"https://github.com/calstfrancis/fond-core\"\nrev = \"3364c34cb1f0bec978596270a753abb0e91ea398\"\n\n[dependencies.rusqlite]\nversion = \"0.41\"\nfeatures = [\"bundled\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.reqwest]\noptional = true\nversion = \"0.12\"\ndefault-features = false\nfeatures = [\"blocking\", \"rustls-tls\", \"json\"]\n\n[features]\nacquire = [\"dep:reqwest\"]\n\n[dev-dependencies]\ntempfile = \"3\"\nblake3 = \"1\"\n\n[dev-dependencies.rusqlite]\nversion = \"0.41\"\nfeatures = [\"bundled\"]\n",
+        "dest": "cargo/vendor/fond-bib",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/fond-bib",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-e96a43c/crates/fond-github\" \"cargo/vendor/fond-github\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"fond-github\"\nversion = \"0.1.0\"\ndescription = \"One GitHub sign-in for every Fond app: device flow, the shared token, account identity \u2014 shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.89\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[dependencies]\nserde_json = \"1\"\nthiserror = \"2\"\nkeyring-core = \"1\"\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.reqwest]\nversion = \"0.12\"\ndefault-features = false\nfeatures = [\"blocking\", \"json\", \"rustls-tls\"]\n\n[dependencies.zbus-secret-service-keyring-store]\nversion = \"2\"\ndefault-features = false\nfeatures = [\"rt-default\", \"crypto-rust\"]\n\n[dependencies.zbus]\nversion = \"6.9\"\ndefault-features = false\n\n[dependencies.secret-service]\nversion = \"6\"\ndefault-features = false\nfeatures = [\"rt-default\", \"crypto-rust\"]\n",
+        "dest": "cargo/vendor/fond-github",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/fond-github",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-e96a43c/crates/fond-print\" \"cargo/vendor/fond-print\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"fond-print\"\nversion = \"0.1.0\"\ndescription = \"The Fond suite's print window: preview, printer, paper, pages per sheet, clean-up \u2014 shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.89\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[dependencies]\npangocairo = \"0.22\"\nserde_json = \"1\"\n\n[dependencies.gtk4]\nversion = \"0.11\"\nfeatures = [\"v4_10\"]\n\n[dependencies.libadwaita]\nversion = \"0.9\"\nfeatures = [\"v1_4\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.lopdf]\nversion = \"0.44\"\ndefault-features = false\n",
+        "dest": "cargo/vendor/fond-print",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/fond-print",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-e96a43c/crates/fond-status\" \"cargo/vendor/fond-status\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"fond-status\"\nversion = \"0.1.0\"\ndescription = \"The small status file each Fond app writes for the Porog launcher \u2014 shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.89\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[dependencies]\nserde_json = \"1\"\nthiserror = \"2\"\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n",
+        "dest": "cargo/vendor/fond-status",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/fond-status",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/kartoteka-6f3d04e/crates/fond-vault\" \"cargo/vendor/fond-vault\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"fond-vault\"\nversion = \"0.1.0\"\ndescription = \"Git-backed vault operations and filesystem watching \u2014 shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.80\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/kartoteka\"\n\n[dependencies]\nnotify = \"6\"\nthiserror = \"2\"\n\n[dependencies.git2]\nversion = \"0.20\"\ndefault-features = false\nfeatures = [\"vendored-libgit2\", \"https\"]\n\n[dev-dependencies]\ntempfile = \"3\"\n",
+        "dest": "cargo/vendor/fond-vault",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/fond-vault",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -4862,6 +5012,24 @@
         "dest-filename": ".cargo-checksum.json"
     },
     {
+        "type": "shell",
+        "commands": [
+            "cp -r --reflink=auto \"flatpak-cargo/git/skrizhal-ac38d88/core\" \"cargo/vendor/skrizhal-core\""
+        ]
+    },
+    {
+        "type": "inline",
+        "contents": "[package]\nname = \"skrizhal-core\"\nversion = \"0.4.0-dev3\"\nedition = \"2021\"\nlicense = \"MIT\"\ndescription = \"CV entry schema, parsing, and validation for Skrizhal \u2014 no GUI dependencies, so Zerkalo (or anything else) can depend on it without pulling in a second copy of GTK4/libadwaita\"\nhomepage = \"https://github.com/calstfrancis/skrizhal\"\nrepository = \"https://github.com/calstfrancis/skrizhal\"\n\n[dependencies]\nserde_yaml_ng = \"0.10.0\"\nthiserror = \"2.0.18\"\n\n[dependencies.serde]\nversion = \"1.0.228\"\nfeatures = [\"derive\"]\n\n[dev-dependencies]\ntempfile = \"3.27.0\"\n",
+        "dest": "cargo/vendor/skrizhal-core",
+        "dest-filename": "Cargo.toml"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": null, \"files\": {}}",
+        "dest": "cargo/vendor/skrizhal-core",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
         "type": "archive",
         "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/slab/slab-0.4.12.crate",
@@ -7462,158 +7630,8 @@
         "dest-filename": ".cargo-checksum.json"
     },
     {
-        "type": "git",
-        "url": "https://github.com/calstfrancis/fond-core",
-        "commit": "774b6d731569ff6c3a3c5f4feb7c2113dcd49a4b",
-        "dest": "flatpak-cargo/git/fond-core-774b6d7"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-774b6d7/crates/fond-github\" \"cargo/vendor/fond-github\""
-        ]
-    },
-    {
         "type": "inline",
-        "contents": "[package]\nname = \"fond-github\"\nversion = \"0.1.0\"\ndescription = \"One GitHub sign-in for every Fond app: device flow, the shared token, account identity — shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.89\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nserde_json = { version = \"1\" }\nthiserror = { version = \"2\" }\nreqwest = { version = \"0.12\", default-features = false, features = [\"blocking\", \"json\", \"rustls-tls\"] }\nkeyring-core = \"1\"\nzbus-secret-service-keyring-store = { version = \"2\", default-features = false, features = [\"rt-default\", \"crypto-rust\"] }\nzbus = { version = \"6.9\", default-features = false }\nsecret-service = { version = \"6\", default-features = false, features = [\"rt-default\", \"crypto-rust\"] }\n",
-        "dest": "cargo/vendor/fond-github",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/fond-github",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-774b6d7/crates/fond-print\" \"cargo/vendor/fond-print\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"fond-print\"\nversion = \"0.1.0\"\ndescription = \"The Fond suite's print window: preview, printer, paper, pages per sheet, clean-up — shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.89\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[dependencies]\ngtk4 = { version = \"0.11\", features = [\"v4_10\"] }\nlibadwaita = { version = \"0.9\", features = [\"v1_4\"] }\npangocairo = \"0.22\"\nserde = { version = \"1\", features = [\"derive\"] }\nserde_json = { version = \"1\" }\nlopdf = { version = \"0.44\", default-features = false }\n",
-        "dest": "cargo/vendor/fond-print",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/fond-print",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-774b6d7/crates/fond-status\" \"cargo/vendor/fond-status\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"fond-status\"\nversion = \"0.1.0\"\ndescription = \"The small status file each Fond app writes for the Porog launcher — shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.89\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nserde_json = { version = \"1\" }\nthiserror = { version = \"2\" }\n",
-        "dest": "cargo/vendor/fond-status",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/fond-status",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "git",
-        "url": "https://github.com/calstfrancis/fond-core",
-        "commit": "3364c34cb1f0bec978596270a753abb0e91ea398",
-        "dest": "flatpak-cargo/git/fond-core-3364c34"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-3364c34/crates/fond-annot\" \"cargo/vendor/fond-annot\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"fond-annot\"\nversion = \"0.1.0\"\ndescription = \"Annotation sidecar format and reading-position types — shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.80\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/fond-core\"\n\n[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nserde_json = { version = \"1\" }\nblake3 = { version = \"1\" }\nthiserror = { version = \"2\" }\n",
-        "dest": "cargo/vendor/fond-annot",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/fond-annot",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "git",
-        "url": "https://github.com/calstfrancis/kartoteka",
-        "commit": "6f3d04e6e4d6596c942701feddec74c94b367b8f",
-        "dest": "flatpak-cargo/git/kartoteka-6f3d04e"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/kartoteka-6f3d04e/crates/fond-bib\" \"cargo/vendor/fond-bib\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"fond-bib\"\nversion = \"0.1.0\"\ndescription = \"Hayagriva bibliography model, on-disk vault layout, citation keys — shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.80\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/kartoteka\"\n\n[dependencies]\nfond-annot = { git = \"https://github.com/calstfrancis/fond-core\", rev = \"3364c34cb1f0bec978596270a753abb0e91ea398\" }\nhayagriva = { version = \"0.10\" }\nbiblatex = { version = \"0.11\" }\nrusqlite = { version = \"0.41\", features = [\"bundled\"] }\nserde = { version = \"1\", features = [\"derive\"] }\nserde_yaml_ng = { version = \"0.10\" }\nserde_json = { version = \"1\" }\nblake3 = { version = \"1\" }\nwalkdir = { version = \"2\" }\nthiserror = { version = \"2\" }\nreqwest = { version = \"0.12\", default-features = false, features = [\"blocking\", \"rustls-tls\", \"json\"], optional = true }\n\n[features]\nacquire = [\"dep:reqwest\"]\n\n[dev-dependencies]\ntempfile = \"3\"\nrusqlite = { version = \"0.41\", features = [\"bundled\"] }\nblake3 = { version = \"1\" }\n",
-        "dest": "cargo/vendor/fond-bib",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/fond-bib",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/kartoteka-6f3d04e/crates/fond-vault\" \"cargo/vendor/fond-vault\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"fond-vault\"\nversion = \"0.1.0\"\ndescription = \"Git-backed vault operations and filesystem watching — shared Fond crate\"\nlicense = \"MIT\"\nedition = \"2021\"\nrust-version = \"1.80\"\nauthors = [\"Cal St Francis <calstfrancis@gmail.com>\"]\nrepository = \"https://github.com/calstfrancis/kartoteka\"\n\n[dependencies]\ngit2 = { version = \"0.20\", default-features = false, features = [\"vendored-libgit2\", \"https\"] }\nnotify = { version = \"6\" }\nthiserror = { version = \"2\" }\n\n[dev-dependencies]\ntempfile = \"3\"\n",
-        "dest": "cargo/vendor/fond-vault",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/fond-vault",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "git",
-        "url": "https://github.com/calstfrancis/skrizhal",
-        "commit": "ac38d887ee80ba054e0f69a2931ea9afec7ebe7c",
-        "dest": "flatpak-cargo/git/skrizhal-ac38d88"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/skrizhal-ac38d88/core\" \"cargo/vendor/skrizhal-core\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"skrizhal-core\"\nversion = \"0.4.0-dev3\"\nedition = \"2021\"\nlicense = \"MIT\"\ndescription = \"CV entry schema, parsing, and validation for Skrizhal — no GUI dependencies, so Zerkalo (or anything else) can depend on it without pulling in a second copy of GTK4/libadwaita\"\nhomepage = \"https://github.com/calstfrancis/skrizhal\"\nrepository = \"https://github.com/calstfrancis/skrizhal\"\n\n[dependencies]\nserde = { version = \"1.0.228\", features = [\"derive\"] }\nserde_yaml_ng = { version = \"0.10.0\" }\nthiserror = { version = \"2.0.18\" }\n\n[dev-dependencies]\ntempfile = { version = \"3.27.0\" }\n",
-        "dest": "cargo/vendor/skrizhal-core",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/skrizhal-core",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/calstfrancis/fond-core\"]\ngit = \"https://github.com/calstfrancis/fond-core\"\nreplace-with = \"vendored-sources\"\nrev = \"774b6d731569ff6c3a3c5f4feb7c2113dcd49a4b\"\n\n[source.fond-core-3364c34]\ngit = \"https://github.com/calstfrancis/fond-core\"\nreplace-with = \"vendored-sources\"\nrev = \"3364c34cb1f0bec978596270a753abb0e91ea398\"\n\n[source.\"https://github.com/calstfrancis/kartoteka\"]\ngit = \"https://github.com/calstfrancis/kartoteka\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.25.0\"\n\n[source.\"https://github.com/calstfrancis/skrizhal\"]\ngit = \"https://github.com/calstfrancis/skrizhal\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.4.0\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/calstfrancis/fond-core\"]\ngit = \"https://github.com/calstfrancis/fond-core\"\nreplace-with = \"vendored-sources\"\nrev = \"e96a43cb041f7d00e090ff815e7794df638f838a\"\n\n[source.\"https://github.com/calstfrancis/kartoteka\"]\ngit = \"https://github.com/calstfrancis/kartoteka\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.25.0\"\n\n[source.\"https://github.com/calstfrancis/skrizhal\"]\ngit = \"https://github.com/calstfrancis/skrizhal\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.4.0\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

@@ -123,6 +123,17 @@ pub(super) fn wire_startup(ctx: &LifecycleCtx) {
         });
     }
 
+    // ── Startup: a work folder that moved into the Fond folder, or back ──
+
+    if let Some(msg) = crate::fond_home::take_startup_note() {
+        let toast_for_fond = ctx.toast_overlay.clone();
+        super::super::calm::when_calm(&ctx.window, move || {
+            let t = adw::Toast::new(&msg);
+            t.set_timeout(15);
+            toast_for_fond.say(t);
+        });
+    }
+
     // ── Startup: optional tools ──────────────────────────────────────────
     //
     // This used to open a modal alert listing sudo commands over the top of a

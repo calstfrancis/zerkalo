@@ -1142,6 +1142,8 @@ impl PreviewPane {
     /// it just leaves `#cv-entry`/`#cv-section` seeing no data.
     fn cv_data_sys_input(&self) -> Option<(String, String)> {
         let path = self.cv_elements_path.borrow().clone()?;
+        // Read from the Fond folder once Skrizhal has moved the file there.
+        let path = crate::fond_home::cv_elements_path(&path);
         match std::fs::read_to_string(&path) {
             Ok(yaml) => Some(("skrizhal-cv-data".to_string(), yaml)),
             Err(e) => {

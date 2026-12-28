@@ -27,6 +27,8 @@ pub fn cv_mode_compile_extras(
         CV_HELPERS_TYPST.to_string(),
     );
     if let Some(cv_path) = cv_elements_path {
+        // Read from the Fond folder once Skrizhal has moved the file there.
+        let cv_path = &crate::fond_home::cv_elements_path(cv_path);
         match std::fs::read_to_string(cv_path) {
             Ok(yaml) => {
                 sys_inputs.insert("skrizhal-cv-data".to_string(), yaml);
@@ -104,6 +106,8 @@ pub fn strip_reserved_blocks(yaml: &str) -> String {
 /// pinned `skrizhal-core` doesn't recognize. Returns an empty list on any
 /// read/parse failure, matching what the call sites did before.
 pub fn load_cv_entries(path: &std::path::Path) -> Vec<skrizhal_core::CvEntry> {
+    // Read from the Fond folder once Skrizhal has moved the file there.
+    let path = &crate::fond_home::cv_elements_path(path);
     let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
     };

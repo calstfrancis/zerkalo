@@ -1118,6 +1118,26 @@ impl Library {
         Ok(())
     }
 
+    /// Points every document in the folder `from` (at any depth) at the same file under
+    /// `to` — for a whole work folder that moved, into the shared Fond folder or back. All
+    /// or nothing: if any new path is already taken, nothing changes. The search index keeps
+    /// only file names, which don't change, so it needs no update. Returns how many moved.
+    pub fn relocate_folder(&self, from: &Path, to: &Path) -> SqlResult<usize> {
+        let from_s = from.to_string_lossy().trim_end_matches('/').to_string();
+        let to_s = to.to_string_lossy().trim_end_matches('/').to_string();
+        if from_s.is_empty() || from_s == to_s {
+            return Ok(0);
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        let moved = tx.execute(
+            "UPDATE documents SET path = ?2 || substr(path, length(?1) + 1)
+             WHERE substr(path, 1, length(?1) + 1) = ?1 || '/'",
+            params![from_s, to_s],
+        )?;
+        tx.commit()?;
+        Ok(moved)
+    }
+
     /// Correct created_at for existing documents using filesystem creation time.
     /// Runs once at startup in the background thread after initial scan.
     pub fn fix_created_dates_from_fs(&mut self) {
@@ -2425,6 +2445,35 @@ mod tests {
 
     fn ids(docs: &[Document]) -> Vec<i64> {
         docs.iter().map(|d| d.id).collect()
+    }
+
+    // ── A work folder that moved ─────────────────────────────────────────────
+
+    #[test]
+    fn documents_follow_a_moved_folder_and_nothing_else_does() {
+        let (mut lib, work) = fixture();
+        let old = work.path().join("Zerkalo");
+        std::fs::create_dir_all(old.join("essays")).unwrap();
+        let near = work.path().join("Zerkalo2");
+        std::fs::create_dir_all(&near).unwrap();
+        std::fs::write(old.join("essays/a.typ"), "= A\n").unwrap();
+        std::fs::write(near.join("b.typ"), "= B\n").unwrap();
+        let a = lib.upsert_document(&old.join("essays/a.typ")).unwrap();
+        let b = lib.upsert_document(&near.join("b.typ")).unwrap();
+        let new = work.path().join("fond-svoboda/Zerkalo");
+
+        assert_eq!(lib.relocate_folder(&old, &new).unwrap(), 1);
+        assert_eq!(
+            lib.doc_by_id(a).unwrap().unwrap().path,
+            new.join("essays/a.typ")
+        );
+        assert_eq!(lib.doc_by_id(b).unwrap().unwrap().path, near.join("b.typ"));
+        // And back again.
+        assert_eq!(lib.relocate_folder(&new, &old).unwrap(), 1);
+        assert_eq!(
+            lib.doc_by_id(a).unwrap().unwrap().path,
+            old.join("essays/a.typ")
+        );
     }
 
     // ── Trash lifecycle ──────────────────────────────────────────────────────

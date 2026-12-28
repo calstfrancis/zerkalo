@@ -206,6 +206,11 @@ pub struct Config {
     /// own folder, the pre-0.32 behaviour.
     #[serde(default)]
     pub last_export_dir: Option<PathBuf>,
+    /// A move of the work folder into the shared Fond folder, or back out, waiting for the
+    /// next start: (from, to). Applied by `fond_home::apply_pending_move` before the window
+    /// opens anything, so settings, open documents and the Library all follow the folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fond_pending_move: Option<(PathBuf, PathBuf)>,
     /// Export dialog's "Open when finished" switch.
     #[serde(default = "default_true")]
     pub export_open_after: bool,
@@ -549,6 +554,7 @@ impl Default for Config {
             cv_elements_path: None,
             custom_csl_path: None,
             debounce_ms: 800,
+            fond_pending_move: None,
             auto_compile: false,
             editor_font_size: 13,
             theme: Theme::default(),

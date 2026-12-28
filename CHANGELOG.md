@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Move into your Fond folder.** Once you have chosen a Fond name in Porog (menu, Your Fond), Settings, Backup locations has a Fond folder row that moves your work folder into `Documents/fond-<name>/Zerkalo`, backed up with your other Fond work to one private repository, `fond-<name>`, made at the first backup. Zerkalo saves your documents and closes; when you open it again it copies the work folder, checks every file byte for byte, and only then switches, taking your recent files, open documents and Library with it. The old folder and its backup are not changed or deleted, and Use old folder again switches back the same way without deleting anything either.
+- In the Fond folder, a backup commits only Zerkalo's own folder, never another app's files, and brings in another computer's changes only where nothing changed here, with no rebase and no forced push. Replace with GitHub's copy and extra backup locations stay with folders outside the Fond folder, since the Fond folder's backup is shared by every Fond app.
+- A CV elements file that Skrizhal has moved into the Fond folder is read from there, even though Settings still names the old file.
+
 ## [0.81.0] "Side by Side" — 2026-12-27 — Two columns, your own template lines and caption styles
 
 ### Added

@@ -261,6 +261,11 @@ pub fn git_repo_root(dir: &Path) -> Option<std::path::PathBuf> {
 
 /// Returns true if the repo has at least one remote configured.
 pub fn has_remote(repo_path: &Path) -> bool {
+    // A Fond folder backs itself up to `fond-<name>`, made at the first backup: nothing to
+    // set up by hand first.
+    if crate::fond_home::folder_holding(repo_path).is_some() {
+        return true;
+    }
     git_cmd(repo_path)
         .arg("remote")
         .output()
@@ -313,6 +318,7 @@ pub fn add_backup_remote(repo_path: &Path, target: &str) -> Result<(), String> {
 /// name first. Local paths get a bare repository initialised automatically.
 /// The remote is pushed to on every `sync()` call alongside all other remotes.
 pub fn add_named_remote(repo_path: &Path, name: &str, url: &str) -> Result<(), String> {
+    refuse_in_fond(repo_path)?;
     let resolved = if is_local_path(url) {
         let expanded = shellexpand::tilde(url).into_owned();
         ensure_bare_repo(Path::new(&expanded))?;
@@ -326,7 +332,21 @@ pub fn add_named_remote(repo_path: &Path, name: &str, url: &str) -> Result<(), S
 
 /// Remove a named remote.
 pub fn remove_remote(repo_path: &Path, name: &str) -> Result<(), String> {
+    refuse_in_fond(repo_path)?;
     run_git(repo_path, &["remote", "remove", name])
+}
+
+/// The Fond folder's one backup is shared by every Fond app, so its remotes are never
+/// changed from Zerkalo.
+fn refuse_in_fond(repo_path: &Path) -> Result<(), String> {
+    if crate::fond_home::folder_holding(repo_path).is_some() {
+        return Err(
+            "Your work folder is in your Fond folder, which keeps one backup for \
+                    every Fond app. Its backup locations aren't changed here."
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 /// Return all configured remotes except "origin", paired with their push URL.
@@ -370,10 +390,16 @@ pub fn current_branch(repo_path: &Path) -> String {
 pub fn changed_files(repo_path: &Path) -> Vec<String> {
     // `-z`: names come through exactly as written (Cyrillic and Greek file
     // names included) instead of quoted with octal escapes.
-    let Ok(out) = git_cmd(repo_path)
-        .args(["status", "--porcelain", "-z"])
-        .output()
-    else {
+    let mut cmd = git_cmd(repo_path);
+    cmd.args(["status", "--porcelain", "-z"]);
+    // In a Fond folder only Zerkalo's own folder counts: the other apps' files are theirs
+    // to back up.
+    if let Some(folder) = crate::fond_home::folder_holding(repo_path) {
+        cmd.arg("--untracked-files=all")
+            .arg("--")
+            .arg(folder.root().join(crate::fond_home::APP));
+    }
+    let Ok(out) = cmd.output() else {
         return Vec::new();
     };
 
@@ -437,6 +463,11 @@ pub fn craft_message(changed: &[String]) -> String {
 /// remote URL itself. `pushed` is true if at least one remote succeeded.
 pub fn sync(repo_path: &Path, github_token: Option<&str>) -> SyncResult {
     let _running = SyncRunning::begin();
+    // The Fond folder: commit only Zerkalo's folder, and bring in or send changes without
+    // rebasing, so another app's files are never staged and nothing is ever overwritten.
+    if let Some(folder) = crate::fond_home::folder_holding(repo_path) {
+        return crate::fond_home::sync(&folder, github_token);
+    }
     if let Some(msg) = refuse_risky(repo_path) {
         return SyncResult {
             committed: false,
@@ -762,6 +793,9 @@ pub fn pull(repo_path: &Path, github_token: Option<&str>) -> PullResult {
 
 /// `pull`, for a caller that already holds the sync turn.
 fn pull_holding_turn(repo_path: &Path, github_token: Option<&str>) -> PullResult {
+    if let Some(folder) = crate::fond_home::folder_holding(repo_path) {
+        return crate::fond_home::pull(&folder, github_token);
+    }
     let mut result = PullResult::default();
     if let Some(msg) = refuse_risky(repo_path) {
         result.error = Some(msg);
@@ -911,6 +945,17 @@ pub struct ForceResult {
 pub fn force_pull(repo_path: &Path, github_token: Option<&str>) -> ForceResult {
     let _running = SyncRunning::begin();
     let mut result = ForceResult::default();
+    // Replacing the folder with the online copy would reset every Fond app's files, not
+    // just Zerkalo's. In the Fond folder a backup already brings in what changed elsewhere.
+    if crate::fond_home::folder_holding(repo_path).is_some() {
+        result.error = Some(
+            "Your work folder is in your Fond folder, shared with the other Fond apps, so it \
+             isn't replaced with the online copy. Back up instead: that brings in what \
+             changed on another computer, wherever nothing changed here."
+                .into(),
+        );
+        return result;
+    }
     if let Some(msg) = refuse_risky(repo_path) {
         result.error = Some(msg);
         return result;
@@ -1128,6 +1173,58 @@ fn lossy_combined(out: &std::process::Output) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// In the Fond folder, a backup commits Zerkalo's own folder and nothing else; the
+    /// other apps' files aren't counted as waiting, and the folder's remotes and history
+    /// can't be replaced from Zerkalo.
+    #[test]
+    fn in_the_fond_folder_only_zerkalos_folder_is_backed_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lock = tmp.path().join("fond");
+        // The only test that sets this; nothing else here is inside a Fond folder.
+        std::env::set_var("FOND_DATA_DIR", &lock);
+        let root = tmp.path().join("fond-svoboda");
+        let me = fond_backup::Author {
+            name: "T".into(),
+            email: "t@example.org".into(),
+        };
+        fond_backup::FondFolder::create(&root, &lock, "svoboda", &me).unwrap();
+        let cfg = git2::Repository::open(&root).unwrap().config().unwrap();
+        let mut cfg = cfg;
+        cfg.set_str("user.name", "T").unwrap();
+        cfg.set_str("user.email", "t@example.org").unwrap();
+        std::fs::create_dir_all(root.join("Zerkalo")).unwrap();
+        std::fs::create_dir_all(root.join("Kartoteka")).unwrap();
+        std::fs::write(root.join("Zerkalo/sermon.typ"), "= Advent\n").unwrap();
+        std::fs::write(root.join("Kartoteka/library.yml"), "entries: []\n").unwrap();
+
+        assert!(has_remote(&root));
+        assert_eq!(changed_files(&root), vec!["sermon.typ".to_string()]);
+        let done = sync(&root.join("Zerkalo"), None);
+        assert!(done.committed, "{done:?}");
+        assert!(!done.pushed);
+        assert!(done.auth_failed, "no sign-in, so nothing went online");
+        let tracked = git_ok(&root, &["ls-files"]).unwrap();
+        assert!(tracked.contains("Zerkalo/sermon.typ"));
+        assert!(!tracked.contains("Kartoteka/library.yml"));
+        assert!(
+            changed_files(&root).is_empty(),
+            "Kartoteka's file isn't Zerkalo's"
+        );
+
+        assert!(add_named_remote(&root, "usb", "/tmp/nowhere").is_err());
+        assert!(remove_remote(&root, "origin").is_err());
+        assert!(force_pull(&root, None).error.is_some());
+        assert_eq!(read_head_files(&root).len(), 3);
+    }
+
+    fn read_head_files(root: &Path) -> Vec<String> {
+        git_ok(root, &["ls-tree", "-r", "--name-only", "HEAD"])
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
 
     #[test]
     fn porcelain_z_keeps_cyrillic_names_and_skips_a_renames_old_name() {

@@ -39,6 +39,7 @@ mod dialogs;
 mod editor_extras;
 use editor_extras::{wire_editor_extras, wire_sidebar_toolbar, EditorExtrasCtx, SidebarToolbarCtx};
 mod file_tree_wiring;
+mod fond_folder;
 use citations::{wire_citations, CitationCtx};
 use file_tree_wiring::{wire_file_tree, FileTreeCtx};
 mod header;
