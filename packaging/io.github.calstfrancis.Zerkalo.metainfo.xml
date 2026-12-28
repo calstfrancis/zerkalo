@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.82.0" date="2026-12-28">
+      <description>
+        <p>0.82.0 "One Roof" — your work folder can move into your Fond folder, backed up with your other Fond work to one private repository. Zerkalo copies and checks it at the next start, takes your Library and recent files with it, and leaves the old folder as it was; you can switch back. Backups there commit only Zerkalo's own folder and never overwrite changes made here.</p>
+      </description>
+    </release>
     <release version="0.81.0" date="2026-12-27">
       <description>
         <p>0.81.0 "Side by Side" — a columns button on the format bar sets the document in one or two columns and places figures and tables in the text, at the top or bottom of the column, or across both columns, for one figure or all of them. Templates get a "Your template" section whose lines are kept when the style or template changes, and captions get size and label and text styles.</p>

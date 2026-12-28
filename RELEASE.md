@@ -1,13 +1,11 @@
-<!-- zerkalo-release: 0.81.0 -->
+<!-- zerkalo-release: 0.82.0 -->
 ### What's new
 
-Two columns, a safe place for your own template lines, and caption styles.
+Your work folder can live in your Fond folder.
 
-**Two columns from the format bar.** The new columns button beside line spacing sets the whole document in one or two columns. The same menu places figures and tables: where you put them, at the top or bottom of the column, or across both columns. Click inside one figure first to place just that one.
+**Move into your Fond folder.** Once you have chosen a Fond name in Porog (menu, Your Fond), Settings, Backup locations has a Fond folder row. Zerkalo saves your documents and closes; when you open it again it copies your work folder into `Documents/fond-<name>/Zerkalo`, checks every file, and works from there, with your recent files, open documents and Library following it. The old folder and its backup stay as they are, and *Use old folder again* switches back.
 
-**Your own template lines are kept.** Every template now has a "Your template" section just after Zerkalo's own setup. Lines you put there stay as you wrote them when you change the document style or update the template, and they win over the template's own. Older documents get the section the next time you press Apply.
-
-**Caption styles.** Under Layout in Change document style…, set the caption text size, how the "Figure 1:" label looks and how the caption's words look.
+**Backups that never overwrite.** In the Fond folder a backup commits only Zerkalo's own folder and brings in another computer's changes only where nothing changed here, with no forced push. A CV elements file Skrizhal has moved into the Fond folder is read from there.
 
 ---
 
