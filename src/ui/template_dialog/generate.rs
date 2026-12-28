@@ -247,6 +247,9 @@ fn generate_standard_template(s: &TemplateSettings) -> String {
     if s.include_abstract {
         match style_key {
             "apa" => {
+                if two_columns {
+                    let _ = writeln!(out, "{FRONT_MATTER_FLOAT_OPEN}");
+                }
                 let _ = writeln!(out, "#align(center)[*Abstract*]");
                 if !s.abstract_text.is_empty() {
                     let _ = writeln!(
@@ -257,6 +260,9 @@ fn generate_standard_template(s: &TemplateSettings) -> String {
                 }
                 if s.include_keywords && !s.keywords.is_empty() {
                     let _ = writeln!(out, "#h(0.5in)_Keywords:_ {}", typst_markup(&s.keywords));
+                }
+                if two_columns {
+                    let _ = writeln!(out, "{FRONT_MATTER_FLOAT_CLOSE}");
                 }
                 let _ = writeln!(out, "#pagebreak()");
                 let _ = writeln!(out);
@@ -290,7 +296,7 @@ fn generate_standard_template(s: &TemplateSettings) -> String {
                     let _ = writeln!(out, "]");
                 }
                 if two_columns {
-                    let _ = writeln!(out, "]");
+                    let _ = writeln!(out, "{FRONT_MATTER_FLOAT_CLOSE}");
                 }
                 let _ = writeln!(out);
             }
@@ -305,7 +311,7 @@ fn generate_standard_template(s: &TemplateSettings) -> String {
         if two_columns {
             let _ = writeln!(
                 out,
-                "{FRONT_MATTER_FLOAT_OPEN}_Keywords:_ {}]",
+                "{FRONT_MATTER_FLOAT_OPEN}_Keywords:_ {}{FRONT_MATTER_FLOAT_CLOSE}",
                 typst_markup(&s.keywords)
             );
         } else {
@@ -1309,7 +1315,9 @@ pub(crate) fn generate_cv_chancel_body(mut out: String) -> String {
 /// name and which an accessible (PDF/UA) export requires.
 /// Opens a full-width float for front matter in a two-column document.
 pub(crate) const FRONT_MATTER_FLOAT_OPEN: &str =
-    "#place(top + center, scope: \"parent\", float: true, clearance: 1.2em)[";
+    "#place(top, scope: \"parent\", float: true, clearance: 1.2em, block(width: 100%)[";
+/// Closes [`FRONT_MATTER_FLOAT_OPEN`].
+pub(crate) const FRONT_MATTER_FLOAT_CLOSE: &str = "])";
 
 /// The layout a template is generated with: the settings' own, except that
 /// IEEE is always set in two columns.
@@ -1417,7 +1425,7 @@ pub(crate) fn generate_title_page(style_key: &str, s: &TemplateSettings) -> Stri
             let _ = writeln!(out, "  #if doc-subtitle != \"\" [#align(center)[#text(style: \"italic\")[#doc-subtitle]]]");
             let _ = writeln!(out, "]");
             if two_columns {
-                let _ = writeln!(out, "]");
+                let _ = writeln!(out, "{FRONT_MATTER_FLOAT_CLOSE}");
             }
             let _ = writeln!(out);
         }

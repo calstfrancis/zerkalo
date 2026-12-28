@@ -470,8 +470,8 @@ pub(crate) fn set_figure_call_flow(call: &str, flow: &str) -> String {
     }
     let args_text = figure_flow_args(flow);
     let after_open = &out[open + 1..];
-    if after_open.starts_with('\n') {
-        let indent: String = after_open[1..]
+    if let Some(next_line) = after_open.strip_prefix('\n') {
+        let indent: String = next_line
             .chars()
             .take_while(|c| *c == ' ' || *c == '\t')
             .collect();
@@ -702,9 +702,10 @@ mod tests {
 
     #[test]
     fn user_section_survives_a_rebuild() {
-        let fresh = add_empty_user_section(format!(
+        let fresh = add_empty_user_section(
             "// ZERKALO-TEMPLATE-BEGIN\n#set text(size: 11pt)\n// ZERKALO-TEMPLATE-END\n\n#let doc-title = \"T\"\n"
-        ));
+                .to_string(),
+        );
         assert!(fresh.contains(&format!(
             "// ZERKALO-TEMPLATE-END\n\n{USER_SECTION_START}\n"
         )));

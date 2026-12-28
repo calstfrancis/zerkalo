@@ -596,7 +596,7 @@ pub(crate) struct TemplateSettings {
     include_title_page: bool,
     include_bibliography: bool,
     include_rubrics: bool,
-    layout: Default::default(),
+    layout: LayoutOptions,
 }
 
 /// Canonical settings persisted as `<stem>.zerkalo.toml` alongside each `.typ` file.
