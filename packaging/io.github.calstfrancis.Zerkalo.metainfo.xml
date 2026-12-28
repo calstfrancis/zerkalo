@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.81.0" date="2026-12-27">
+      <description>
+        <p>0.81.0 "Side by Side" — a columns button on the format bar sets the document in one or two columns and places figures and tables in the text, at the top or bottom of the column, or across both columns, for one figure or all of them. Templates get a "Your template" section whose lines are kept when the style or template changes, and captions get size and label and text styles.</p>
+      </description>
+    </release>
     <release version="0.80.2" date="2026-12-27">
       <description>
         <p>0.80.2 "Clean Line" — the shared GitHub sign-in talks to the system keyring through zbus 6.9, so a malformed D-Bus message can no longer cut Zerkalo off from its saved sign-in (RUSTSEC-2026-0724). Saved sign-ins carry over.</p>

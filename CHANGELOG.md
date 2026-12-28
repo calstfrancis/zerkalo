@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.81.0] "Side by Side" — 2026-12-27 — Two columns, your own template lines and caption styles
+
 ### Added
 
 - **Two columns from the format bar.** The new columns button beside line spacing sets the whole document in one or two columns, and says which it is. The same menu places figures and tables: where you put them, at the top or bottom of the column, or across both columns. With the cursor inside a figure it places just that figure, so a wide table can span the page while the rest stay in their column. Change document style… has the same choices under Layout, along with the gap between columns. Title pages stay whole, and in two columns the abstract and keywords run across the page above the text.
