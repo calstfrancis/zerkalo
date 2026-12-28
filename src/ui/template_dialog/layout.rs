@@ -48,7 +48,7 @@ pub(crate) const GUTTER_OPTIONS: &[(&str, &str)] =
 /// Where figures sit. Labels are shared by the Layout tab and the format bar.
 pub(crate) const FIGURE_FLOW_OPTIONS: &[(&str, &str)] = &[
     ("Where you put them", "here"),
-    ("Top or bottom of the column", "float"),
+    ("Top or bottom", "float"),
     ("Across both columns", "wide"),
 ];
 
