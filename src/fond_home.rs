@@ -119,6 +119,12 @@ pub fn explain(e: &BackupError) -> String {
         BackupError::SignInExpired => "GitHub turned the sign-in away; sign in again.".into(),
         BackupError::Offline(_) => "GitHub can't be reached; you may be offline.".into(),
         BackupError::LockBusy => "Another Fond app is backing up; try again shortly.".into(),
+        BackupError::ChangedInBoth(files) => format!(
+            "These files changed both in the old work folder and in the Fond folder's copy \
+             since the move: {}. Nothing was copied; make each the same in both places, then \
+             try again.",
+            files.join(", ")
+        ),
         other => other.to_string(),
     }
 }
@@ -273,15 +279,63 @@ pub fn request_move_in(old: &Path) -> Result<PathBuf, String> {
     if profile.moved_from.contains_key(APP) || folder_holding(old).is_some() {
         return Err("this work folder is already in your Fond folder".into());
     }
+    // A copy already there (an earlier move, or another computer's) is picked up at the
+    // start-up move, by fond-backup's three-way rule; nothing in it is overwritten that isn't
+    // already in its backup.
     let to = profile.folder.join(APP);
-    if to.exists() && std::fs::read_dir(&to).map_or(true, |mut d| d.next().is_some()) {
-        return Err(format!(
-            "{} already has files, from an earlier move; nothing will be copied over them",
-            to.display()
-        ));
-    }
     set_pending(old, &to)?;
     Ok(to)
+}
+
+/// Whether the Fond folder already holds a copy of the work folder, which moving in picks up.
+pub fn copy_waiting() -> bool {
+    profile()
+        .map(|p| p.folder.join(APP))
+        .is_some_and(|to| std::fs::read_dir(to).is_ok_and(|mut d| d.next().is_some()))
+}
+
+/// The CV elements files in the work folder `old` that stay out of its move, relative to it.
+/// Zerkalo reads the CV elements file by its own path, which a move doesn't change (see
+/// `cv_elements_path`), and Skrizhal writes it there, so a copy in the Fond folder would be a
+/// stale duplicate nothing reads: the file named in Zerkalo's settings, the file Skrizhal
+/// moved in from, and Skrizhal's default file (`~/Documents/Zerkalo/cv-elements.yaml`).
+pub fn left_out_of_move(old: &Path) -> Vec<PathBuf> {
+    let configured = crate::config::shared().borrow().cv_elements_path.clone();
+    let skrizhal = profile().and_then(|p| p.moved_from.get(SKRIZHAL).cloned());
+    let default = std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Documents/Zerkalo/cv-elements.yaml"));
+    cv_files_inside(old, [configured, skrizhal, default])
+}
+
+fn cv_files_inside(old: &Path, candidates: [Option<PathBuf>; 3]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = candidates
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let rel = p.strip_prefix(old).ok()?;
+            (!rel.as_os_str().is_empty()).then(|| rel.to_path_buf())
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The work folder's other backup locations (every remote but `origin`), which stay with the
+/// old folder after a move: the Fond folder keeps one backup for every Fond app, and those
+/// locations hold the old folder's history, so they can't take the Fond folder's.
+pub fn backups_left_behind(work_dir: &Path) -> Vec<(String, String)> {
+    let Some(root) = crate::git_sync::git_repo_root(work_dir) else {
+        return Vec::new();
+    };
+    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    if !same(&root, work_dir) {
+        return Vec::new();
+    }
+    crate::git_sync::list_backup_remotes(&root)
 }
 
 /// Ask to switch back, at the next start, to the work folder as it was before it moved in.
@@ -340,7 +394,11 @@ pub fn apply_pending_move() {
         let fond_dir = fond_backup::fond_dir();
         let done = author(None).and_then(|who| {
             let fond_dir = fond_dir.ok_or("there's no home folder")?;
-            fond_backup::move_app_in(&fond_dir, APP, &from, &who).map_err(|e| match e {
+            let opts = fond_backup::MoveOptions {
+                leave_out: left_out_of_move(&from),
+                ..Default::default()
+            };
+            fond_backup::move_app_in_with(&fond_dir, APP, &from, &who, &opts).map_err(|e| match e {
                 BackupError::TargetNotEmpty(p) => format!(
                     "{} already has files, from an earlier move; nothing was copied over them",
                     p.display()
@@ -349,6 +407,33 @@ pub fn apply_pending_move() {
             })
         });
         match done {
+            Ok(fond_backup::Moved {
+                picked_up: Some(p),
+                dir,
+                files,
+                ..
+            }) => {
+                let kept = p.kept.len() + p.kept_newer.len();
+                let mut text = format!(
+                    "Zerkalo picked up your work folder already in {}, with {} {} changed in the \
+                     old folder since.",
+                    dir.display(),
+                    files,
+                    if files == 1 { "file" } else { "files" }
+                );
+                if kept > 0 {
+                    text.push_str(&format!(
+                        " {kept} {} that only the Fond copy had or changed {} kept.",
+                        if kept == 1 { "file" } else { "files" },
+                        if kept == 1 { "was" } else { "were" }
+                    ));
+                }
+                text.push_str(&format!(
+                    " The old folder is still at {}, unchanged.",
+                    from.display()
+                ));
+                note(text)
+            }
             Ok(m) => note(format!(
                 "Your work folder is now in {} ({} files copied and checked). The old folder \
                  is still at {}, unchanged.",
@@ -434,5 +519,22 @@ mod tests {
             None
         );
         assert_eq!(moved(Path::new("/home/a/notes.typ"), from, to), None);
+    }
+
+    #[test]
+    fn only_cv_files_inside_the_work_folder_stay_out_of_the_move() {
+        let old = Path::new("/home/a/Documents/Zerkalo");
+        assert_eq!(
+            cv_files_inside(
+                old,
+                [
+                    Some(PathBuf::from("/home/a/Documents/Zerkalo/cv-elements.yaml")),
+                    Some(PathBuf::from("/home/a/cv/cv-elements.yaml")),
+                    Some(PathBuf::from("/home/a/Documents/Zerkalo/cv-elements.yaml")),
+                ]
+            ),
+            vec![PathBuf::from("cv-elements.yaml")]
+        );
+        assert!(cv_files_inside(old, [None, None, Some(old.to_path_buf())]).is_empty());
     }
 }

@@ -973,7 +973,7 @@ dependencies = [
 [[package]]
 name = "fond-backup"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=e96a43cb041f7d00e090ff815e7794df638f838a#e96a43cb041f7d00e090ff815e7794df638f838a"
+source = "git+https://github.com/calstfrancis/fond-core?rev=66cf935794c33999306fa4bb8907176a0356edc2#66cf935794c33999306fa4bb8907176a0356edc2"
 dependencies = [
  "blake3",
  "git2 0.21.0",
@@ -1002,7 +1002,7 @@ dependencies = [
 [[package]]
 name = "fond-github"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=e96a43cb041f7d00e090ff815e7794df638f838a#e96a43cb041f7d00e090ff815e7794df638f838a"
+source = "git+https://github.com/calstfrancis/fond-core?rev=66cf935794c33999306fa4bb8907176a0356edc2#66cf935794c33999306fa4bb8907176a0356edc2"
 dependencies = [
  "keyring-core",
  "reqwest",
@@ -1017,7 +1017,7 @@ dependencies = [
 [[package]]
 name = "fond-print"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=e96a43cb041f7d00e090ff815e7794df638f838a#e96a43cb041f7d00e090ff815e7794df638f838a"
+source = "git+https://github.com/calstfrancis/fond-core?rev=66cf935794c33999306fa4bb8907176a0356edc2#66cf935794c33999306fa4bb8907176a0356edc2"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -1030,7 +1030,7 @@ dependencies = [
 [[package]]
 name = "fond-status"
 version = "0.1.0"
-source = "git+https://github.com/calstfrancis/fond-core?rev=e96a43cb041f7d00e090ff815e7794df638f838a#e96a43cb041f7d00e090ff815e7794df638f838a"
+source = "git+https://github.com/calstfrancis/fond-core?rev=66cf935794c33999306fa4bb8907176a0356edc2#66cf935794c33999306fa4bb8907176a0356edc2"
 dependencies = [
  "serde",
  "serde_json",

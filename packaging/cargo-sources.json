@@ -8,8 +8,8 @@
     {
         "type": "git",
         "url": "https://github.com/calstfrancis/fond-core",
-        "commit": "e96a43cb041f7d00e090ff815e7794df638f838a",
-        "dest": "flatpak-cargo/git/fond-core-e96a43c"
+        "commit": "66cf935794c33999306fa4bb8907176a0356edc2",
+        "dest": "flatpak-cargo/git/fond-core-66cf935"
     },
     {
         "type": "git",
@@ -1448,7 +1448,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-e96a43c/crates/fond-backup\" \"cargo/vendor/fond-backup\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-66cf935/crates/fond-backup\" \"cargo/vendor/fond-backup\""
         ]
     },
     {
@@ -1484,7 +1484,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-e96a43c/crates/fond-github\" \"cargo/vendor/fond-github\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-66cf935/crates/fond-github\" \"cargo/vendor/fond-github\""
         ]
     },
     {
@@ -1502,7 +1502,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-e96a43c/crates/fond-print\" \"cargo/vendor/fond-print\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-66cf935/crates/fond-print\" \"cargo/vendor/fond-print\""
         ]
     },
     {
@@ -1520,7 +1520,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-e96a43c/crates/fond-status\" \"cargo/vendor/fond-status\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/fond-core-66cf935/crates/fond-status\" \"cargo/vendor/fond-status\""
         ]
     },
     {
@@ -7631,7 +7631,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/calstfrancis/fond-core\"]\ngit = \"https://github.com/calstfrancis/fond-core\"\nreplace-with = \"vendored-sources\"\nrev = \"e96a43cb041f7d00e090ff815e7794df638f838a\"\n\n[source.\"https://github.com/calstfrancis/kartoteka\"]\ngit = \"https://github.com/calstfrancis/kartoteka\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.25.0\"\n\n[source.\"https://github.com/calstfrancis/skrizhal\"]\ngit = \"https://github.com/calstfrancis/skrizhal\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.4.0\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/calstfrancis/fond-core\"]\ngit = \"https://github.com/calstfrancis/fond-core\"\nreplace-with = \"vendored-sources\"\nrev = \"66cf935794c33999306fa4bb8907176a0356edc2\"\n\n[source.\"https://github.com/calstfrancis/kartoteka\"]\ngit = \"https://github.com/calstfrancis/kartoteka\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.25.0\"\n\n[source.\"https://github.com/calstfrancis/skrizhal\"]\ngit = \"https://github.com/calstfrancis/skrizhal\"\nreplace-with = \"vendored-sources\"\ntag = \"v0.4.0\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

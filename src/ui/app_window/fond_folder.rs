@@ -89,16 +89,41 @@ pub(super) fn group(
 
 fn ask_in(window: &adw::ApplicationWindow, dialog: &adw::Window, work_dir: &Path) {
     let target = fond_home::profile().map(|p| p.folder.join(fond_home::APP));
+    let target = target.as_deref().map(shown).unwrap_or_default();
+    let mut body = if fond_home::copy_waiting() {
+        format!(
+            "{target} already has a copy of your work folder, from an earlier move. Zerkalo \
+             saves your documents, closes, and when you open it again picks that copy up: \
+             files changed in {} since come in, files changed only in the copy stay as they \
+             are, and if a file changed in both places nothing is copied. The old folder is not \
+             changed or deleted.",
+            shown(work_dir)
+        )
+    } else {
+        format!(
+            "Zerkalo saves your documents, closes, and when you open it again copies {} into \
+             {target}, checks every file, and works from there. The old folder is not changed \
+             or deleted.",
+            shown(work_dir)
+        )
+    };
+    let left_behind = fond_home::backups_left_behind(work_dir);
+    if !left_behind.is_empty() {
+        let names: Vec<String> = left_behind
+            .iter()
+            .map(|(name, url)| format!("{name} ({url})"))
+            .collect();
+        body.push_str(&format!(
+            "\n\nYour other backup locations, {}, keep everything up to now but get no new \
+             backups: the Fond folder keeps one backup for every Fond app. They take backups \
+             again if you switch back to the old folder.",
+            names.join(", ")
+        ));
+    }
     let ask = crate::ui::confirm::Alert::new(
         Some(dialog.upcast_ref::<gtk4::Window>()),
         Some("Move your work folder into your Fond folder?"),
-        Some(&format!(
-            "Zerkalo saves your documents, closes, and when you open it again copies {} into \
-             {}, checks every file, and works from there. The old folder is not changed or \
-             deleted.",
-            shown(work_dir),
-            target.as_deref().map(shown).unwrap_or_default()
-        )),
+        Some(&body),
     );
     ask.add_response("cancel", "Keep as is");
     ask.add_response("move", "Move and close Zerkalo");
