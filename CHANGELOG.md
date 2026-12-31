@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.82.1] "Same Roof" — 2026-12-31 — Moving into the Fond folder again
+
+### Fixed
+- **Moving into the Fond folder again.** After switching back to the old work folder, moving in again stopped because the Fond folder already had a copy. It now picks that copy up: files changed in the old work folder since come in, files changed only in the Fond copy stay as they are, and if a file changed in both places nothing is copied and the file is named. A file in the Fond copy is replaced only when its version is already in the Fond folder's backup, and the old work folder is never changed. The same goes for a computer whose Fond folder already has the work folder from another computer.
+- **Skrizhal's CV elements file stays out of the move.** Zerkalo reads it where it is, and Skrizhal writes it there, so the copy the move used to make in the Fond folder was a stale duplicate nothing read. A copy left by an earlier move isn't touched.
+- **Other backup locations are named before the move.** Remotes other than origin keep everything up to the move but can't take the Fond folder's one backup, so the move dialog now names them and says they start again if you switch back.
+
 ## [0.82.0] "One Roof" — 2026-12-28 — Your work folder in the Fond folder
 
 ### Added
