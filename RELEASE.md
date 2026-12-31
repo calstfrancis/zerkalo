@@ -1,13 +1,9 @@
-<!-- zerkalo-release: 0.82.1 -->
+<!-- zerkalo-release: 0.82.2 -->
 ### What's new
 
-Moving into your Fond folder again now works.
+A security update for the GitHub sign-in.
 
-**Moving in again picks up the copy already there.** After *Use old folder again*, moving in used to stop because the Fond folder already had a copy of your work folder. Now Zerkalo picks that copy up at the next start: files changed in the old folder since come in, files changed only in the copy stay, and if a file changed in both places nothing is copied and Zerkalo names it. The old folder is never changed.
-
-**Skrizhal's CV elements file stays where it is.** Zerkalo reads it from its own place, so the move no longer copies it into the Fond folder, where nothing read it.
-
-**Other backup locations are named first.** Backup locations other than origin keep everything up to the move but can't take the Fond folder's one backup; the move dialog now names them, and they start again if you switch back.
+**A safer link to the keyring.** The GitHub sign-in that every Fond app shares now talks to your system keyring through an updated library, so one message on the session bus can no longer cut Zerkalo off from your saved sign-in or make it use up memory. Your sign-in carries over as it is.
 
 ---
 

@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.82.2] "Steady Line" — 2026-12-31 — A safer link to the keyring
+
+### Security
+- **A safer link to the keyring.** The GitHub sign-in that every Fond app shares now reaches your system keyring through zbus 6.12, so a single message on the session bus can no longer cut Zerkalo off from your saved sign-in or make it use up memory (RUSTSEC-2026-0740). Your sign-in carries over as it is.
+
 ## [0.82.1] "Same Roof" — 2026-12-31 — Moving into the Fond folder again
 
 ### Fixed

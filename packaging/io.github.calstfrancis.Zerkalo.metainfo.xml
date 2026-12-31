@@ -93,6 +93,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.82.2" date="2026-12-31">
+      <description>
+        <p>0.82.2 "Steady Line": the shared GitHub sign-in reaches the system keyring through zbus 6.12, so one D-Bus message can no longer cut Zerkalo off from its saved sign-in or make it use up memory (RUSTSEC-2026-0740). Saved sign-ins carry over.</p>
+      </description>
+    </release>
     <release version="0.82.1" date="2026-12-31">
       <description>
         <p>0.82.1 "Same Roof": moving into the Fond folder again, after switching back, picks up the copy already there instead of stopping: changes from the old work folder come in, changes made only in the Fond copy stay, and a file changed in both places stops the move. Skrizhal's CV elements file stays out of the move, and other backup locations are named before it.</p>
